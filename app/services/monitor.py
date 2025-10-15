@@ -5,23 +5,25 @@ class SystemMonitor:
     """
     A class to monitor system resources using the psutil library.
     """
-    
-    def get_cpu_info(self):
+    def get_cpu_info(self, interval=1):
         """
-        Returns information about CPU usage.
-        
+        Information about CPU usage.
         Returns:
             dict: A dictionary with CPU usage data in percentage.
         """
+        percent_per_core = ps.cpu_percent(interval=1, percpu=True)
+        if percent_per_core:
+            percent_total = sum(percent_per_core) / len(percent_per_core)
+        else:
+            percent_total = 0.0
         return {
-            "percent_total": ps.cpu_percent(interval=1),
-            "percent_per_core": ps.cpu_percent(interval=1, percpu=True)
+            "percent_total": percent_total,
+            "percent_per_core": percent_per_core
         }
 
     def get_memory_info(self):
         """
         Returns information about RAM usage.
-        
         Returns:
             dict: A dictionary with memory data (in bytes and percentage).
         """
@@ -58,8 +60,7 @@ class SystemMonitor:
 
     def get_network_info(self):
         """
-        Returns network statistics.
-        
+        Network statistics.
         Returns:
             dict: A dictionary with sent and received bytes.
         """
@@ -71,8 +72,7 @@ class SystemMonitor:
 
     def get_process_count(self):
         """
-        Returns the number of running processes.
-        
+        The number of running processes.
         Returns:
             int: The total number of processes.
         """
