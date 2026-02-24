@@ -2,7 +2,7 @@
 
 ## 📋 Resumo da Implementação
 
-Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Model-View-Controller)** com **Vue.js 3** (sem TypeScript) e **FastAPI**.
+Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Model-View-Controller)** com **Vue.js 3** e **FastAPI**.
 
 ---
 
@@ -102,8 +102,7 @@ Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Mo
 - ✅ **Vue.js 3.5.22** - Framework JavaScript
 - ✅ **Vue Router 4.4.5** - Gerenciamento de rotas
 - ✅ **Vite 6.0.7** - Build tool
-- ✅ **CSS3 Puro** - Sem frameworks CSS externos
-- ❌ **TypeScript** - NÃO utilizado (conforme solicitado)
+- ✅ **CSS3 Puro** - Sem frameworks CSS externos 
 
 ### Backend
 - ✅ **Python 3.8+**
