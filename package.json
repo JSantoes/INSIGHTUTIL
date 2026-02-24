@@ -25,11 +25,15 @@
   },
   "homepage": "https://github.com/JSantoes/INSIGHTUTIL#readme",
   "dependencies": {
-    "vue": "^3.5.22"
+    "vue": "^3.5.28"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.1",
     "vite": "^7.1.7",
     "vue-router": "^4.5.1"
+  },
+  "main": "vite.config.js",
+  "directories": {
+    "doc": "docs"
   }
 }
