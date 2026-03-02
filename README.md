@@ -27,7 +27,17 @@ Instale as bibliotecas necessárias:
 pip install psutil
 ```
 
-### 3. Instalação do Vue.js
+### 3. Configuração do Banco de Dados
+
+Certifique-se de criar um arquivo `.env` na raiz do projeto com a seguinte variável de ambiente:
+
+```
+DATABASE_URL=postgresql+asyncpg://usuario:senha@localhost:5432/nome_do_banco
+```
+
+Substitua `usuario`, `senha`, `localhost`, `5432` e `nome_do_banco` pelos valores correspondentes ao seu ambiente.
+
+### 4. Instalação do Vue.js
 
 Para o frontend, instale o Vue:
 

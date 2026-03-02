@@ -9,14 +9,26 @@ INSIGHTUTIL/
 │   │
 │   ├── 📁 routers/
 │   │   ├── __init__.py
-│   │   └── system.py                         # 🛣️ Rotas da API
+│   │   ├── system.py                         # 🛣️ Rotas da API
+│   │   ├── metricas.py                       # 🛣️ Rotas de métricas
+│   │   └── hosts.py                          # 🛣️ Rotas de hosts
 │   │
-│   └── 📁 services/
-│       ├── __init__.py
-│       └── monitor.py                        # 📊 Monitoramento (psutil)
+│   ├── 📁 services/
+│   │   ├── __init__.py
+│   │   ├── monitor.py                        # 📊 Monitoramento (psutil)
+│   │   └── database.py                       # 🗄️ Conexão com o banco de dados
+│   │
+│   ├── 📁 models/                            # 📦 Modelos do banco de dados
+│   │   ├── __init__.py
+│   │   └── schemas.py                        # 🗂️ Esquemas de validação
+│   │
+│   ├── 📁 crud/                              # 🔧 Operações CRUD
+│   │   ├── __init__.py
+│   │   └── crud.py                           # 🔄 Funções CRUD
+│   │
+│   └── tasks.py                              # 🛠️ Tarefas em segundo plano
 │
 ├── 📁 resources/                              # FRONTEND (Vue.js)
-│   │
 │   ├── 📁 css/
 │   │   └── app.css                           # 🎨 Estilos globais do projeto
 │   │

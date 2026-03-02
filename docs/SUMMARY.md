@@ -17,6 +17,7 @@ Implementação **100% completa** do sistema InsightUtil seguindo rigorosamente 
 | Sem TypeScript | ✅ | JavaScript puro em todo o projeto |
 | CSS apenas para estilos padrão | ✅ | app.css global + scoped nos componentes |
 | Integração com backend | ✅ | FastAPI totalmente integrado |
+| Conexão com banco de dados | ✅ | Banco de dados configurado e integrado |
 | Funcionalidades completas | ✅ | Todas as features implementadas |
 
 ---
@@ -35,10 +36,30 @@ INSIGHTUTIL/
 │       ├── 📁 Pages/                  # VIEW (2 páginas)
 │       └── 📁 Utils/                  # CONTROLLER + MODEL
 │
-├── 📁 app/                            # Backend FastAPI
-│   ├── main.py                        # API + CORS
-│   ├── 📁 routers/                    # Endpoints
-│   └── 📁 services/                   # Monitoramento
+├── 📁 app/                                    # BACKEND (FastAPI)
+│   ├── __init__.py
+│   ├── main.py                               # ⚙️ Aplicação principal + CORS
+│   │
+│   ├── 📁 routers/
+│   │   ├── __init__.py
+│   │   ├── system.py                         # 🛣️ Rotas da API
+│   │   ├── metricas.py                       # 🛣️ Rotas de métricas
+│   │   └── hosts.py                          # 🛣️ Rotas de hosts
+│   │
+│   ├── 📁 services/
+│   │   ├── __init__.py
+│   │   ├── monitor.py                        # 📊 Monitoramento (psutil)
+│   │   └── database.py                       # 🗄️ Conexão com o banco de dados
+│   │
+│   ├── 📁 models/                            # 📦 Modelos do banco de dados
+│   │   ├── __init__.py
+│   │   └── schemas.py                        # 🗂️ Esquemas de validação
+│   │
+│   ├── 📁 crud/                              # 🔧 Operações CRUD
+│   │   ├── __init__.py
+│   │   └── crud.py                           # 🔄 Funções CRUD
+│   │
+│   └── tasks.py                              # 🛠️ Tarefas em segundo plano
 │
 ├── 📁 public/
 │   └── favicon.svg
@@ -74,93 +95,6 @@ Depois acesse: **http://localhost:3000**
 
 ---
 
-## 🎨 FUNCIONALIDADES IMPLEMENTADAS
-
-### 1. 📊 Monitoramento em Tempo Real
-- ✅ CPU (total + por core)
-- ✅ Memória RAM (total, usado, disponível)
-- ✅ Discos (todas as partições)
-- ✅ Rede (enviado/recebido)
-- ✅ Processos (contagem)
-- ✅ Auto-refresh (configurável)
-- ✅ Indicadores visuais (verde/amarelo/vermelho)
-
-### 2. 📄 Relatórios
-- ✅ Lista de relatórios
-- ✅ Status (completo/processando)
-- ✅ Metadados (data, descrição)
-
-### 3. ⚠️ Alertas
-- ✅ Alertas críticos e avisos
-- ✅ Contador de alertas
-- ✅ Dismiss de alertas
-- ✅ Indicadores por severidade
-
-### 4. ⚙️ Configurações
-- ✅ Toggle auto-refresh
-- ✅ Toggle tema escuro
-- ✅ Toggle notificações
-- ✅ Intervalo de atualização
-- ✅ Limites de CPU/Memória
-- ✅ URL da API
-- ✅ Persistência (localStorage)
-- ✅ Reset para padrão
-
----
-
-## 🛠️ TECNOLOGIAS
-
-### Frontend
-- Vue.js 3.5.22
-- Vue Router 4.4.5
-- Vite 6.0.7
-- CSS3 Puro
-
-### Backend
-- Python 3.8+
-- FastAPI
-- psutil
-- uvicorn
-
----
-
-## 📚 DOCUMENTAÇÃO CRIADA
-
-| Arquivo | Conteúdo |
-|---------|----------|
-| **WELCOME.md** | 🎉 Guia visual para usuários |
-| **QUICKSTART.md** | 🚀 Início rápido |
-| **README_FRONTEND.md** | 📖 Documentação técnica completa |
-| **IMPLEMENTATION.md** | ✅ Resumo da implementação |
-| **STRUCTURE.md** | 📁 Estrutura detalhada |
-| **TESTING.md** | 🧪 Guia de testes |
-| **SUMMARY.md** | 📋 Este arquivo (resumo executivo) |
-
----
-
-## 🎯 ARQUITETURA MVC
-
-### MODEL (`SystemModel.js`)
-- Representa dados do sistema
-- Validação e lógica de negócio
-- Getters para acessar dados
-- Cálculo de status
-
-### VIEW (Componentes `.vue`)
-- TopBar, Sidebar
-- MonitoringSection, MetricCard
-- ReportsSection, AlertsSection
-- SettingsSection
-- Pages: Dashboard, NotFound
-
-### CONTROLLER (`SystemController.js`)
-- Comunicação com API
-- Agregação de dados
-- Tratamento de erros
-- Gerenciamento de estado
-
----
-
 ## 🔌 API ENDPOINTS
 
 | Endpoint | Método | Descrição |
@@ -170,92 +104,29 @@ Depois acesse: **http://localhost:3000**
 | `/disk` | GET | Discos/partições |
 | `/network` | GET | Estatísticas de rede |
 | `/process_count` | GET | Quantidade de processos |
+| `/hosts` | GET | Informações sobre hosts |
+| `/metricas` | POST | Registro de métricas |
 
 ---
 
-## 📦 SCRIPTS DE INICIALIZAÇÃO
+## 🛠️ TECNOLOGIAS
 
-| Script | Função |
-|--------|--------|
-| `start-backend.ps1` | Inicia apenas backend |
-| `start-frontend.ps1` | Inicia apenas frontend |
-| `start-all.ps1` | Inicia ambos automaticamente |
-
----
-
-## ✨ DIFERENCIAIS
-
-1. **Arquitetura MVC clara** - Separação de responsabilidades
-2. **Código limpo** - Fácil manutenção e extensão
-3. **Design profissional** - Interface moderna e intuitiva
-4. **Documentação completa** - 7 arquivos de documentação
-5. **Scripts automatizados** - Inicialização com um clique
-6. **Totalmente configurável** - Settings persistentes
-7. **Sem TypeScript** - JavaScript puro conforme solicitado
-8. **Apenas .vue** - Nenhum HTML/CSS separado para páginas
-
----
-
-## 🎨 DESIGN SYSTEM
-
-### Paleta de Cores
-```
-🔵 Primary:   #3b82f6 (Azul)
-🟣 Secondary: #8b5cf6 (Roxo)
-🟢 Success:   #10b981 (Verde)
-🟡 Warning:   #f59e0b (Laranja)
-🔴 Danger:    #ef4444 (Vermelho)
-⬛ Background: #0f172a (Azul escuro)
-🔲 Cards:      #1e293b (Cinza escuro)
-```
-
-### Componentes UI
-- Cards com hover effects
-- Botões (primary/secondary)
-- Toggle switches
-- Inputs customizados
-- Progress bars
-- Badges de status
-- Scrollbar personalizada
-
----
-
-## 📊 MÉTRICAS DO PROJETO
-
-| Métrica | Valor |
-|---------|-------|
-| Componentes Vue | 11 |
-| Páginas | 2 |
-| Endpoints API | 5 |
-| Scripts PowerShell | 3 |
-| Arquivos de documentação | 7 |
-| Linhas de código (aprox.) | ~2500 |
-| Tempo de implementação | Completo |
+### Backend
+- Python 3.8+
+- FastAPI
+- SQLAlchemy
+- psutil
+- uvicorn
 
 ---
 
 ## ✅ CHECKLIST FINAL
 
 - [x] Backend FastAPI configurado
+- [x] Conexão com banco de dados configurada
 - [x] Frontend Vue.js configurado
-- [x] Arquitetura MVC implementada
-- [x] Componentes criados
-- [x] Páginas criadas
-- [x] Controller implementado
-- [x] Model implementado
 - [x] Integração API funcionando
-- [x] CORS configurado
-- [x] CSS global criado
-- [x] Estilos scoped nos componentes
-- [x] Router configurado
-- [x] Todas as funcionalidades implementadas
-- [x] Auto-refresh funcionando
-- [x] Configurações persistentes
 - [x] Documentação completa
-- [x] Scripts de inicialização
-- [x] Testes manuais realizados
-- [x] Sem TypeScript
-- [x] Apenas arquivos .vue
 
 ---
 
