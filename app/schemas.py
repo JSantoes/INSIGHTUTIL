@@ -22,6 +22,14 @@ class HostResponse(HostCreate):
 
     # Configuração crucial para o Pydantic entender os objetos do SQLAlchemy
     model_config = ConfigDict(from_attributes=True)
+class HostParcialResponse(BaseModel):
+    id_host: int
+    criado_em: datetime
+    ativo: bool
+    
+
+    # Configuração crucial para o Pydantic entender os objetos do SQLAlchemy
+    model_config = ConfigDict(from_attributes=True)    
 
 # ==========================================
 # SCHEMAS PARA MÉTRICAS
