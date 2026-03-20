@@ -1,10 +1,7 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
+from fastapi import APIRouter, BackgroundTasks
 
 # Ajuste os imports conforme a sua estrutura de pastas
-from app import models, schemas, tasks
-from app.database import get_db
+from app import schemas, tasks
 
 # Criamos o router com um prefixo. 
 # Assim, todas as rotas aqui dentro já começam com /api/v1/metricas automaticamente.
@@ -16,18 +13,12 @@ router = APIRouter(
 @router.post("/")
 async def registrar_metrica(
     metrica: schemas.MetricaCreate, 
-    background_tasks: BackgroundTasks, 
-    db: AsyncSession = Depends(get_db)
+    background_tasks: BackgroundTasks
 ):
-    # 1. Verifica se o host existe
-    query = select(models.Host.id_host).where(models.Host.id_host == metrica.id_host)
-    resultado = await db.execute(query)
-    host_existe = resultado.scalar_one_or_none()
+    # 1. Enfileira a métrica para processamento em background
+    # A validação do host acontece automaticamente no banco (FK constraint)
+    # Erros são capturados e logados na função assíncrona
+    background_tasks.add_task(tasks.salvar_metrica_db, metrica)
 
-    if not host_existe:
-        raise HTTPException(status_code=404, detail="Host não encontrado.")
-
-    # 2. Envia para o background task gravar no banco
-    background_tasks.add_task(tasks.salvar_metrica_db, metrica, db)
-
-    return {"status": "sucesso", "mensagem": "Métrica aceita e processando."}
+    # 2. Responde imediatamente ao cliente
+    return {"status": "sucesso", "mensagem": "Métrica enfileirada para gravação segura."}
