@@ -10,8 +10,8 @@ INSIGHTUTIL/
 │   ├── 📁 routers/
 │   │   ├── __init__.py
 │   │   ├── system.py                         # 🛣️ Rotas da API
-│   │   ├── metricas.py                       # 🛣️ Rotas de métricas
-│   │   └── hosts.py                          # 🛣️ Rotas de hosts
+│   │   ├── metricas.py                       # 🛣️ Rotas de métricas (POST /, sem validação manual de host)
+│   │   └── hosts.py                          # 🛣️ Rotas de hosts (POST /registrar e /)
 │   │
 │   ├── 📁 services/
 │   │   ├── __init__.py
@@ -26,7 +26,7 @@ INSIGHTUTIL/
 │   │   ├── __init__.py
 │   │   └── crud.py                           # 🔄 Funções CRUD
 │   │
-│   └── tasks.py                              # 🛠️ Tarefas em segundo plano
+│   └── tasks.py                              # 🛠️ Worker assíncrono para gravação de métricas
 │
 ├── 📁 resources/                              # FRONTEND (Vue.js)
 │   ├── 📁 css/
@@ -185,6 +185,26 @@ INSIGHTUTIL/
                                                                                 │
                                                                                 └──► Fetch API calls para :8000
 ```
+
+---
+
+
+## 📊 Rotas e Fluxo Backend
+
+### Hosts
+- `POST /api/v1/hosts/registrar` — Registra host se não existir (retorna id_host existente ou novo)
+- `POST /api/v1/hosts/` — Cria host e retorna todos os dados (HostResponse)
+
+### Métricas
+- `POST /api/v1/metricas/` — Enfileira métrica para gravação assíncrona (sem SELECT manual de host)
+    - Validação de host é feita pelo banco (FK constraint)
+    - Erros de integridade são logados pelo worker
+
+### Worker
+- `tasks.py` — Função assíncrona que grava métricas, com logging e rollback automático
+
+### Schemas
+- Uso de enums (TipoMetricaEnum, UnidadeEnum, etc) nos schemas e models
 
 ---
 

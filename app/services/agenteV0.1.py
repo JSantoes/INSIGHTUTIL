@@ -7,7 +7,6 @@ import logging
 import platform
 import psutil
 import requests
-import cpuinfo
 
 # Configuração de Logs para vermos o show acontecendo no terminal
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
@@ -45,10 +44,9 @@ def auto_registrar():
             return config['id_host']
 
     logger.info("Primeira execução detectada. Coletando dados reais do hardware...")
-    
-    # Pega o nome comercial bonito da CPU
-    info_cpu = cpuinfo.get_cpu_info()
-    nome_comercial_cpu = info_cpu.get('brand_raw', platform.processor())
+
+    # Usa platform.processor() no lugar do py-cpuinfo (sem dependência externa)
+    nome_comercial_cpu = platform.processor() or platform.machine()
 
     dados_host = {
         "nome": platform.node(),
@@ -65,14 +63,14 @@ def auto_registrar():
 
     try:
         resposta = requests.post(f"{URL_BASE}/hosts/registrar", json=dados_host, timeout=5)
-        resposta.raise_for_status() 
-        
+        resposta.raise_for_status()
+
         meu_novo_id = resposta.json()["id_host"]
-        
+
         # Salva o arquivo na mesma pasta do script
         with open(ARQUIVO_CONFIG, "w") as f:
             json.dump({"id_host": meu_novo_id}, f)
-            
+
         logger.info(f"Sucesso! Arquivo salvo em: {ARQUIVO_CONFIG}")
         logger.info(f"O meu ID oficial no banco é: {meu_novo_id}")
         return meu_novo_id
@@ -104,7 +102,7 @@ def coletar_e_enviar(id_host):
             # 3. Dispara para a rota assíncrona (BackgroundTasks) da API
             for metrica in metricas:
                 requests.post(f"{URL_BASE}/metricas/", json=metrica, timeout=3)
-            
+
             logger.info(f"📡 [ID {id_host}] CPU: {cpu_percentual}% | RAM: {ram.percent}% | Processos: {total_processos}")
 
         except requests.exceptions.ConnectionError:
