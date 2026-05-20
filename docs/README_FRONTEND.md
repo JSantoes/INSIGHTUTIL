@@ -144,6 +144,73 @@ O frontend estará disponível em: `http://localhost:3000`
 | GET    | `/network`       | Estatísticas de rede         |
 | GET    | `/process_count` | Contagem de processos        |
 
+### Endpoints de Persistência de Dados
+
+| Método | Endpoint                      | Descrição                                    |
+|--------|-------------------------------|----------------------------------------------|
+| POST   | `/api/v1/hosts/registrar`     | Registra novo host no banco de dados         |
+| POST   | `/api/v1/hosts/`              | Cria host com resposta completa              |
+| POST   | `/api/v1/metricas/`           | Enfileira métrica para gravação assíncrona   |
+| GET    | `/api/v1/metricas/`           | Lista todas as métricas (com paginação)      |
+| GET    | `/api/v1/metricas/host/{id}`  | Lista métricas de um host específico         |
+
+## 🗄️ Banco de Dados
+
+O backend utiliza **PostgreSQL** com **SQLAlchemy** para persistência de dados:
+
+### Modelos
+
+#### Host
+Representa cada máquina monitorada:
+- `id_host` - ID único
+- `nome` - Nome da máquina
+- `ip` - Endereço IP
+- `sistema_operacional` - Sistema operacional
+- `ram_total_gb` - RAM total em GB
+- `cpu_modelo` - Modelo da CPU
+- `cpu_nucleos` - Número de núcleos
+- `armazenamento_total_gb` - Armazenamento total
+- `gpu_modelo` - Modelo da GPU (opcional)
+- `criado_em` - Data de criação
+- `ativo` - Status ativo/inativo
+
+#### Metrica
+Armazena histórico de métricas coletadas:
+- `id_metrica` - ID único da métrica
+- `id_host` - FK para Host
+- `tipo_metrica` - Tipo (cpu, memory, disk, network, process)
+- `valor` - Valor da métrica
+- `unidade` - Unidade de medida (percent, mb, gb, kbps, mbps)
+- `data_coleta` - Timestamp da coleta
+
+#### Alerta
+Sistema de alertas baseado em métricas:
+- `id_alerta` - ID único
+- `id_host` - FK para Host
+- `tipo_metrica` - Tipo de métrica que dispara alerta
+- `nivel` - Nível (crítico, aviso, info)
+- `descricao` - Descrição do alerta
+- `valor_disparo` - Valor que disparou o alerta
+- `status` - Status (ativo, resolvido)
+- `criado_em` - Data de criação
+- `resolvido_em` - Data de resolução
+
+### Configuração do Banco de Dados
+
+Crie um arquivo `.env` na raiz do projeto:
+
+```env
+DATABASE_URL=postgresql+asyncpg://usuario:senha@localhost:5432/insightutil
+```
+
+### Worker Assíncrono
+
+As métricas são salvas de forma **assíncrona** via background task:
+- Melhora performance da API (resposta rápida)
+- Evita travamentos na gravação
+- Inclui tratamento de erros automático
+- Logs detalhados de falhas
+
 ## 🏗️ Arquitetura MVC
 
 ### Model (`SystemModel.js`)

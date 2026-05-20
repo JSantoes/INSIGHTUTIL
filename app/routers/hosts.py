@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from app import models, schemas
+from app.models.models import Host
+from app import schemas
 from app.database import get_db
 
 router = APIRouter(
@@ -15,7 +16,7 @@ async def registrar_host(
     db: AsyncSession = Depends(get_db)
 ):
     # 1. Verifica se já existe um host com este nome exato para evitar duplicados
-    query = select(models.Host).where(models.Host.nome == host_data.nome)
+    query = select(Host).where(Host.nome == host_data.nome)
     resultado = await db.execute(query)
     host_existente = resultado.scalar_one_or_none()
 
@@ -24,7 +25,7 @@ async def registrar_host(
         return {"mensagem": "Host já conhecido", "id_host": host_existente.id_host}
 
     # 2. Se é novo, registamos na base de dados
-    novo_host = models.Host(
+    novo_host = Host(
         nome=host_data.nome,
         ip=host_data.ip,
         sistema_operacional=host_data.sistema_operacional,
@@ -48,7 +49,7 @@ async def criar_host(
     db: AsyncSession = Depends(get_db)
 ):
     # Rota alternativa para criar host com resposta completa (HostResponse)
-    novo_host = models.Host(**host.model_dump())
+    novo_host = Host(**host.model_dump())
     db.add(novo_host)
     await db.commit()
     await db.refresh(novo_host)

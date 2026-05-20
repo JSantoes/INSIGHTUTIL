@@ -1,35 +1,13 @@
 from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 from typing import Optional
-from enum import Enum
 
-# ==========================================
-# 1. ENUMS (Dicionários espelhando o banco)
-# ==========================================
-class TipoMetricaEnum(str, Enum):
-    cpu_uso = 'cpu_uso'
-    ram_uso = 'ram_uso'
-    disco_uso = 'disco_uso'
-    rede_download = 'rede_download'
-    rede_upload = 'rede_upload'
-    processos_total = 'processos_total'  # <-- Adicionado para o Cenário 1
-
-class UnidadeEnum(str, Enum):
-    percentual = 'percentual'
-    gb = 'gb'
-    mb = 'mb'
-    kbps = 'kbps'
-    quantidade = 'quantidade'            # <-- Adicionado para o Cenário 1
-
-class AlertaNivelEnum(str, Enum):
-    info = 'info'
-    aviso = 'aviso'
-    critico = 'critico'
-
-class AlertaStatusEnum(str, Enum):
-    ativo = 'ativo'
-    resolvido = 'resolvido'
-    ignorado = 'ignorado'
+from app.models.enums import (
+    TipoMetricaEnum,
+    UnidadeEnum,
+    AlertaNivelEnum,
+    AlertaStatusEnum,
+)
 # ==========================================
 # SCHEMAS PARA HOSTS
 # ==========================================

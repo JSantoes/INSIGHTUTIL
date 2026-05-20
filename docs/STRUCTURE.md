@@ -5,28 +5,27 @@ INSIGHTUTIL/
 │
 ├── 📁 app/                                    # BACKEND (FastAPI)
 │   ├── __init__.py
-│   ├── main.py                               # ⚙️ Aplicação principal + CORS
+│   ├── main.py                               # ⚙️ Aplicação principal + CORS + Lifespan
+│   ├── models.py                             # 📦 Modelos SQLAlchemy (Host, Metrica, Alerta)
+│   ├── schemas.py                            # 🗂️ Esquemas Pydantic de validação
+│   ├── database.py                           # 🗄️ Configuração AsyncSessionLocal e get_db()
+│   ├── tasks.py                              # 🛠️ Worker assíncrono para gravação de métricas
+│   ├── crud.py                               # 🔧 Funções CRUD (opcional)
 │   │
 │   ├── 📁 routers/
 │   │   ├── __init__.py
-│   │   ├── system.py                         # 🛣️ Rotas da API
-│   │   ├── metricas.py                       # 🛣️ Rotas de métricas (POST /, sem validação manual de host)
-│   │   └── hosts.py                          # 🛣️ Rotas de hosts (POST /registrar e /)
+│   │   ├── system.py                         # 🛣️ Endpoints de monitoramento (CPU, RAM, Disco, Rede)
+│   │   ├── metricas.py                       # 🛣️ Endpoints /api/v1/metricas (POST, GET com paginação)
+│   │   └── hosts.py                          # 🛣️ Endpoints /api/v1/hosts (registrar, criar)
 │   │
 │   ├── 📁 services/
 │   │   ├── __init__.py
-│   │   ├── monitor.py                        # 📊 Monitoramento (psutil)
-│   │   └── database.py                       # 🗄️ Conexão com o banco de dados
+│   │   └── monitor.py                        # 📊 Monitoramento (psutil)
 │   │
-│   ├── 📁 models/                            # 📦 Modelos do banco de dados
-│   │   ├── __init__.py
-│   │   └── schemas.py                        # 🗂️ Esquemas de validação
-│   │
-│   ├── 📁 crud/                              # 🔧 Operações CRUD
-│   │   ├── __init__.py
-│   │   └── crud.py                           # 🔄 Funções CRUD
-│   │
-│   └── tasks.py                              # 🛠️ Worker assíncrono para gravação de métricas
+│   └── 📁 models/
+│       ├── __init__.py
+│       ├── enums.py                          # 🔤 Enums (TipoMetricaEnum, UnidadeEnum, etc)
+│       └── models.py                         # 📦 Import dos modelos (alternativo)
 │
 ├── 📁 resources/                              # FRONTEND (Vue.js)
 │   ├── 📁 css/

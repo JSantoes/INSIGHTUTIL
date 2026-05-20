@@ -1,6 +1,7 @@
 import logging
 from sqlalchemy.exc import IntegrityError
-from app import models, schemas
+from app.models.models import Metrica
+from app import schemas
 from app.database import AsyncSessionLocal
 
 # Configuração básica de log para não perdermos os erros que acontecem "no escuro"
@@ -14,7 +15,7 @@ async def salvar_metrica_db(metrica_data: schemas.MetricaCreate):
     # 1. Abre uma NOVA conexão exclusiva para esta tarefa em segundo plano
     async with AsyncSessionLocal() as db:
         try:
-            nova_metrica = models.Metrica(
+            nova_metrica = Metrica(
                 id_host=metrica_data.id_host,
                 tipo_metrica=metrica_data.tipo_metrica,
                 valor=metrica_data.valor,

@@ -33,6 +33,38 @@ Frontend rodando em: **http://localhost:3000**
 
 Abra o navegador e acesse: **http://localhost:3000**
 
+### Passo 4: Aplicar Migrações do Banco de Dados
+
+#### **Opção 1: Usar o Script (Recomendado para Developers)**
+
+```powershell
+# Terminal 3 - Executar migrações
+.\run_alembic.ps1
+```
+
+Este script:
+- ✅ Ativa o ambiente virtual automaticamente
+- ✅ Verifica se o Alembic está instalado
+- ✅ Aplica as migrações do banco de dados
+- ✅ Fornece feedback visual com cores
+
+#### **Opção 2: Comando Manual**
+
+```powershell
+# Terminal 3 - Aplicar migrações Alembic
+.\venv\Scripts\Activate.ps1
+
+# Aplicar migrações
+alembic upgrade head
+```
+
+**Resultado esperado:**
+```
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+✅ Migrações aplicadas com sucesso!
+```
+
 ---
 
 ## 📁 Estrutura do Projeto (MVC)
@@ -134,6 +166,35 @@ npm install
 
 # Backend
 pip install -r requirements.txt
+```
+
+### Problemas com Alembic
+
+#### Erro: "No module named alembic"
+O Alembic não está instalado no ambiente virtual.
+
+**Solução:**
+```powershell
+pip install -r requirements.txt
+```
+
+#### Erro: "sqlalchemy.exc.DatabaseError"
+Verifique se o banco de dados PostgreSQL está rodando e a conexão está configurada corretamente em `.env`.
+
+**Verificar/Configurar variáveis de ambiente:**
+```powershell
+# Arquivo .env deve conter:
+DATABASE_URL=postgresql+asyncpg://usuario:senha@localhost/insightutil
+```
+
+#### Erro: "No changes in schema detected"
+Alembic não encontrou mudanças para gerar uma migração.
+
+**Solução:**
+```powershell
+# Verifique se o arquivo de modelo foi alterado e salvo
+# Depois execute:
+alembic upgrade head
 ```
 
 ---

@@ -160,6 +160,7 @@ Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Mo
 
 ## 🌐 Endpoints da API
 
+### 🖥️ Monitoramento do Sistema (system.py)
 | Método | Endpoint         | Descrição                    | Status |
 |--------|------------------|------------------------------|--------|
 | GET    | `/cpu`           | Informações de CPU           | ✅     |
@@ -167,6 +168,19 @@ Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Mo
 | GET    | `/disk`          | Informações de disco         | ✅     |
 | GET    | `/network`       | Estatísticas de rede         | ✅     |
 | GET    | `/process_count` | Contagem de processos        | ✅     |
+
+### 🏠 Gerenciamento de Hosts (hosts.py)
+| Método | Endpoint                      | Descrição                                    | Status |
+|--------|-------------------------------|----------------------------------------------|--------|
+| POST   | `/api/v1/hosts/registrar`     | Registra novo host (sem duplicatas)          | ✅     |
+| POST   | `/api/v1/hosts/`              | Cria host com resposta completa              | ✅     |
+
+### 📊 Gerenciamento de Métricas (metricas.py)
+| Método | Endpoint                      | Descrição                                    | Status |
+|--------|-------------------------------|----------------------------------------------|--------|
+| POST   | `/api/v1/metricas/`           | Enfileira métrica para gravação assíncrona   | ✅     |
+| GET    | `/api/v1/metricas/`           | Lista todas as métricas (com paginação)      | ✅     |
+| GET    | `/api/v1/metricas/host/{id}`  | Lista métricas de um host específico         | ✅     |
 
 ---
 
