@@ -7,8 +7,8 @@ __pycache__/
 *.pyd
 .Python
 ALEMBIC_GUIDE_InsightUtil.md
-AGENT_GUIDE_InsightUtil (1).md
-AGENT_GUIDE_InsightUtil (1)
+.AGENT_GUIDE_InsightUtil (1).md
+.AGENT_GUIDE_InsightUtil (1)
 # Node.js / Vue.js
 node_modules/
 npm-debug.log*
