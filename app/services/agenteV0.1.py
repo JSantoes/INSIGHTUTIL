@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 # ==========================================
 # CONFIGURAÇÕES BASE
 # ==========================================
-URL_BASE = "http://127.0.0.1:8000/api/v1"
+URL_BASE = os.getenv("API_BASE_URL", "http://127.0.0.1:8000/api/v1")
 
 # Truque Sênior: Garante que o arquivo seja salvo EXATAMENTE na mesma pasta deste script
 DIRETORIO_ATUAL = os.path.dirname(os.path.abspath(__file__))
@@ -114,6 +114,6 @@ def coletar_e_enviar(id_host):
         time.sleep(INTERVALO_SEGUNDOS)
 
 if __name__ == "__main__":
-    print("=== INICIANDO AGENTE INSIGHTUTIL ===")
+    logger.info("=== INICIANDO AGENTE INSIGHTUTIL ===")
     meu_id = auto_registrar()
     coletar_e_enviar(meu_id)

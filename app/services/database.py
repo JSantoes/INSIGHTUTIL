@@ -1,65 +1,78 @@
 """
-InsightUtil — Serviço de Banco de Dados
+InsightUtil — Serviço de Banco de Dados (Async)
 
-Gerencia a engine SQLAlchemy e ciclo de vida das sessões.
-DATABASE_URL tem prioridade sobre o valor padrão definido aqui.
+DATABASE_URL deve usar o driver asyncpg:
+    postgresql+asyncpg://user:senha@host:5432/insightutil
 """
 
+import logging
 import os
-from contextlib import contextmanager
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, Session
+from dotenv import load_dotenv
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
 
-DATABASE_URL: str = os.getenv(
-    "DATABASE_URL",
-    "postgresql+psycopg2://postgres:postgres@localhost:5432/insightutil",
-)
+load_dotenv()
 
-engine = create_engine(
+logger = logging.getLogger(__name__)
+
+# ── Validação obrigatória ──────────────────────────────────────────────────
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL não definida. Configure o arquivo .env antes de iniciar."
+    )
+
+if "asyncpg" not in DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL deve usar o driver asyncpg. "
+        "Exemplo: postgresql+asyncpg://user:senha@localhost:5432/insightutil"
+    )
+
+# ── Engine ─────────────────────────────────────────────────────────────────
+engine = create_async_engine(
     DATABASE_URL,
+    echo=os.getenv("SQL_ECHO", "false").lower() == "true",
     pool_size=5,
     max_overflow=10,
     pool_pre_ping=True,
     pool_recycle=1800,
-    echo=os.getenv("SQL_ECHO", "false").lower() == "true",
+    connect_args={"command_timeout": 30},
 )
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+AsyncSessionLocal = sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
 
 
-def get_db():
-    """Dependência FastAPI. Uso: db: Session = Depends(get_db)"""
-    db: Session = SessionLocal()
+# ── Dependência FastAPI ────────────────────────────────────────────────────
+async def get_db():
+    """
+    Dependência FastAPI. Uso: db: AsyncSession = Depends(get_db)
+
+    Commit automático ao fim do request bem-sucedido.
+    Routers NÃO devem chamar db.commit() diretamente.
+    """
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+
+
+# ── Health check ───────────────────────────────────────────────────────────
+async def check_db_connection() -> bool:
+    """Verifica conectividade. Usado no lifespan do main.py."""
     try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-
-@contextmanager
-def get_db_context():
-    """Context manager para uso em scripts e tasks fora dos routers."""
-    db: Session = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-
-def check_db_connection() -> bool:
-    """Health check — usado em GET /health."""
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
         return True
-    except Exception:
+    except Exception as e:
+        logger.error("Falha no health check do banco: %s", e)
         return False

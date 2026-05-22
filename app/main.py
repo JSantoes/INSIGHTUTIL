@@ -1,40 +1,59 @@
+"""
+InsightUtil — Aplicação principal
+
+Inicializa o FastAPI, configura middlewares e registra os routers.
+"""
+import logging
+import os
 from contextlib import asynccontextmanager
+
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import text
 
-# Importações dos seus arquivos
-from app.database import engine 
-from app.routers import system, metricas, hosts # <-- 1. Importe o 'metricas' aqui
+load_dotenv()
 
+from app.services.database import check_db_connection, engine
+from app.routers import hosts, metricas, system
+
+logger = logging.getLogger(__name__)
+
+# ── Variáveis de ambiente ──────────────────────────────────────────────────
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
+ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",")]
+_ENV = os.getenv("ENV", "development")
+
+
+# ── Lifespan ───────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        async with engine.begin() as conn:
-            await conn.execute(text("SELECT 1"))
-        print("\n✅ Conexão com o PostgreSQL estabelecida com sucesso!\n")
-    except Exception as e:
-        print(f"\n❌ Erro crítico ao conectar no banco de dados: {e}\n")
-    yield 
-    await engine.dispose()
-    print("\n🛑 Conexões com o banco encerradas.")
+    logger.info("Iniciando InsightUtil API...")
+    if not await check_db_connection():  # ← await agora
+        raise RuntimeError("Startup abortado: banco de dados inacessível.")
+    logger.info("Conexão com o PostgreSQL estabelecida.")
+    yield
+    await engine.dispose()  # ← await agora, engine async suporta
+    logger.info("Conexões com o banco encerradas.")
 
+# ── Aplicação ──────────────────────────────────────────────────────────────
 app = FastAPI(
     title="InsightUtil API",
     description="API para monitoramento de sistema em tempo real",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    docs_url="/docs" if _ENV != "production" else None,
+    redoc_url="/redoc" if _ENV != "production" else None,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
-# 2. Avise o FastAPI para ler essas rotas
+# ── Routers ────────────────────────────────────────────────────────────────
 app.include_router(system.router)
 app.include_router(metricas.router)
-app.include_router(hosts.router) # <-- Adicione esta linha!
+app.include_router(hosts.router)

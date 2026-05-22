@@ -1,8 +1,9 @@
 import logging
+from datetime import datetime, timezone
 from sqlalchemy.exc import IntegrityError
 from app.models.models import Metrica
 from app import schemas
-from app.database import AsyncSessionLocal
+from app.services.database import AsyncSessionLocal
 
 # Configuração básica de log para não perdermos os erros que acontecem "no escuro"
 logging.basicConfig(level=logging.INFO)
@@ -19,7 +20,8 @@ async def salvar_metrica_db(metrica_data: schemas.MetricaCreate):
                 id_host=metrica_data.id_host,
                 tipo_metrica=metrica_data.tipo_metrica,
                 valor=metrica_data.valor,
-                unidade=metrica_data.unidade
+                unidade=metrica_data.unidade,
+                data_coleta=datetime.now()
             )
             db.add(nova_metrica)
             await db.commit()
