@@ -7,7 +7,7 @@ import logging
 import platform
 import psutil
 import requests
-
+import cpuinfo  
 # Configuração de Logs para vermos o show acontecendo no terminal
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -46,14 +46,14 @@ def auto_registrar():
     logger.info("Primeira execução detectada. Coletando dados reais do hardware...")
 
     # Usa platform.processor() no lugar do py-cpuinfo (sem dependência externa)
-    nome_comercial_cpu = platform.processor() or platform.machine()
+    nome_comercial_cpu = cpuinfo.get_cpu_info()['brand_raw']
 
     dados_host = {
         "nome": platform.node(),
         "ip": obter_ip_local(),
         "sistema_operacional": f"{platform.system()} {platform.release()}",
         "ram_total_gb": round(psutil.virtual_memory().total / (1024 ** 3)),
-        "cpu_modelo": nome_comercial_cpu,
+        "cpu_modelo": str(nome_comercial_cpu),
         "cpu_nucleos": psutil.cpu_count(logical=True),
         "armazenamento_total_gb": round(psutil.disk_usage('/').total / (1024 ** 3)),
         "gpu_modelo": "N/A"

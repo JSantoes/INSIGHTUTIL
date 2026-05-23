@@ -25,7 +25,7 @@ async def registrar_host(
             # Se já existe, apenas devolvemos o ID que ele já tinha
             return {"mensagem": "Host já conhecido", "id_host": host_existente.id_host}
 
-        # 2. Se é novo, registamos na base de dados
+        # 2. Se é novo, registramos na base de dados
         novo_host = Host(
             nome=host_data.nome,
             ip=host_data.ip,
@@ -37,7 +37,8 @@ async def registrar_host(
             gpu_modelo=host_data.gpu_modelo
         )
         db.add(novo_host)
-        await db.refresh(novo_host)  # Atualiza o objeto para obtermos o ID gerado
+        await db.commit()      
+        await db.refresh(novo_host)
 
         # 3. Devolvemos o ID oficial para o agente guardar
         return {"mensagem": "Host registado com sucesso", "id_host": novo_host.id_host}

@@ -20,3 +20,4 @@ uvicorn==0.41.0
 psycopg2-binary>=2.9.0
 #Tools
 Alembic==1.17.1
+pycpuinfo==9.0.0
