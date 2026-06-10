@@ -20,4 +20,12 @@ uvicorn==0.41.0
 psycopg2-binary>=2.9.0
 #Tools
 Alembic==1.17.1
-pycpuinfo==9.0.0
+py-cpuinfo==9.0.0
+python-dotenv==1.2.1
+#Auth
+python-jose[cryptography]==3.5.0
+passlib[bcrypt]==1.7.4
+pydantic[email]==2.12.5
+#Testing
+
+

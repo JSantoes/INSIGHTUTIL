@@ -72,6 +72,8 @@ class Usuario(Base):
                                      cascade="all, delete-orphan")
     alertas_usuarios  = relationship("AlertaUsuario",  back_populates="usuario",
                                      cascade="all, delete-orphan")
+    refresh_tokens    = relationship("RefreshToken",   back_populates="usuario",
+                                     cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<Usuario id={self.id_user} email={self.email!r}>"
@@ -89,6 +91,7 @@ class Host(Base):
     cpu_nucleos            = Column(Integer,     nullable=False)
     armazenamento_total_gb = Column(Integer,     nullable=False)
     gpu_modelo             = Column(String(100), nullable=True)
+    mac_address            = Column(String(17),  nullable=False, unique=True)
     criado_em              = Column(DateTime,    nullable=False,
                                     server_default=text("now()"))
     ativo                  = Column(Boolean,     nullable=False,
@@ -131,6 +134,7 @@ class Metrica(Base):
     ⚠️  Esta tabela é uma TimescaleDB HYPERTABLE particionada por data_coleta.
     - PK composta: (id_metrica, id_host, tipo_metrica, data_coleta)
     - A conversão para hypertable é feita na migração Alembic via op.execute()
+    - Índices gerenciados pela migration 0001 via raw SQL (CREATE INDEX IF NOT EXISTS)
     """
     __tablename__ = "metricas"
     __table_args__ = (
@@ -160,6 +164,7 @@ class Metrica(Base):
 
 class Alerta(Base):
     __tablename__ = "alertas"
+    # Índices gerenciados pela migration 0001 via raw SQL (CREATE INDEX IF NOT EXISTS)
 
     id_alerta    = Column(Integer, primary_key=True, autoincrement=True)
     id_host      = Column(Integer,
@@ -207,3 +212,25 @@ class AlertaUsuario(Base):
     def __repr__(self):
         return (f"<AlertaUsuario user={self.id_user} "
                 f"alerta={self.id_alerta} status={self.status!r}>")
+
+
+class RefreshToken(Base):
+    """
+    Tokens de refresh para renovação de access tokens.
+    Suporta rotação: tokens revogados não podem ser reutilizados.
+    """
+    __tablename__ = "refresh_tokens"
+
+    id        = Column(Integer,     primary_key=True, autoincrement=True)
+    id_user   = Column(Integer,
+                       ForeignKey("usuarios.id_user", ondelete="CASCADE"),
+                       nullable=False)
+    token     = Column(String(500), nullable=False, unique=True)
+    expira_em = Column(DateTime,    nullable=False)
+    criado_em = Column(DateTime,    nullable=False, server_default=text("now()"))
+    revogado  = Column(Boolean,     nullable=False, server_default=text("false"))
+
+    usuario = relationship("Usuario", back_populates="refresh_tokens")
+
+    def __repr__(self):
+        return f"<RefreshToken id={self.id} user={self.id_user} revogado={self.revogado}>"

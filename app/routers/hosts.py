@@ -16,8 +16,8 @@ async def registrar_host(
     db: AsyncSession = Depends(get_db)
 ):
     try:
-        # 1. Verifica se já existe um host com este nome exato para evitar duplicados
-        query = select(Host).where(Host.nome == host_data.nome)
+        # 1. Verifica se já existe um host com este MAC para evitar duplicados
+        query = select(Host).where(Host.mac_address == host_data.mac_address)
         resultado = await db.execute(query)
         host_existente = resultado.scalar_one_or_none()
 
@@ -34,7 +34,8 @@ async def registrar_host(
             cpu_modelo=host_data.cpu_modelo,
             cpu_nucleos=host_data.cpu_nucleos,
             armazenamento_total_gb=host_data.armazenamento_total_gb,
-            gpu_modelo=host_data.gpu_modelo
+            gpu_modelo=host_data.gpu_modelo,
+            mac_address=host_data.mac_address
         )
         db.add(novo_host)
         await db.commit()      
@@ -54,9 +55,19 @@ async def criar_host(
     db: AsyncSession = Depends(get_db)
 ):
     try:
-        # Rota alternativa para criar host com resposta completa (HostResponse)
+        # Verifica se já existe um host com este MAC para evitar duplicados
+        query = select(Host).where(Host.mac_address == host.mac_address)
+        resultado = await db.execute(query)
+        host_existente = resultado.scalar_one_or_none()
+
+        if host_existente:
+            # Se já existe, retorna o host existente
+            return host_existente
+        
+        # Se é novo, cria o host
         novo_host = Host(**host.model_dump())
         db.add(novo_host)
+        await db.commit()
         await db.refresh(novo_host)
         
         return novo_host

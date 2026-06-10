@@ -1,6 +1,7 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, field_serializer
 from datetime import datetime
 from typing import Optional
+from ipaddress import IPv4Address
 
 from app.models.enums import (
     TipoMetricaEnum,
@@ -20,22 +21,38 @@ class HostCreate(BaseModel):
     cpu_nucleos: int
     armazenamento_total_gb: int
     gpu_modelo: Optional[str] = Field(None, max_length=100)
+    mac_address: str = Field(..., max_length=17)
 
 class HostResponse(HostCreate):
     id_host: int
     criado_em: datetime
     ativo: bool
+    mac_address: Optional[str]
 
     # Configuração crucial para o Pydantic entender os objetos do SQLAlchemy
     model_config = ConfigDict(from_attributes=True)
+    
+    @field_serializer('ip')
+    def serialize_ip(self, value):
+        """Converte IPv4Address para string"""
+        if isinstance(value, IPv4Address):
+            return str(value)
+        return value
 class HostParcialResponse(BaseModel):
     id_host: int
     criado_em: datetime
     ativo: bool
-    
+    mac_address: Optional[str]
 
     # Configuração crucial para o Pydantic entender os objetos do SQLAlchemy
     model_config = ConfigDict(from_attributes=True)    
+
+    @field_serializer('ip', check_fields=False)
+    def serialize_ip(self, value):
+        """Converte IPv4Address para string"""
+        if isinstance(value, IPv4Address):
+            return str(value)
+        return value    
 
 # ==========================================
 # SCHEMAS PARA MÉTRICAS
@@ -73,5 +90,50 @@ class AlertaResponse(AlertaCreate):
     
     # Optional pois só será preenchido quando o alerta for resolvido
     resolvido_em: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+# ==========================================
+# SCHEMAS PARA AUTENTICAÇÃO
+# ==========================================
+class UsuarioCreate(BaseModel):
+    """Schema para registro de novo usuário."""
+    nome: str = Field(..., min_length=1, max_length=100)
+    email: EmailStr
+    senha: str = Field(..., min_length=8, max_length=255)
+    papel: str = Field(default="viewer", pattern="^(admin|analista|viewer)$")
+
+    @field_validator("papel")
+    @classmethod
+    def papel_valido(cls, v: str) -> str:
+        papeis_validos = {"admin", "analista", "viewer"}
+        if v not in papeis_validos:
+            raise ValueError(f"Papel inválido. Use: {', '.join(papeis_validos)}")
+        return v
+
+
+class UsuarioLogin(BaseModel):
+    """Schema para login de usuário."""
+    email: EmailStr
+    senha: str
+
+
+class TokenResponse(BaseModel):
+    """Schema para resposta de autenticação (login/refresh)."""
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+
+
+class RefreshRequest(BaseModel):
+    """Schema para renovação de access token."""
+    refresh_token: str
+
+
+class UsuarioOut(BaseModel):
+    """Schema para saída de dados do usuário autenticado."""
+    id_user: int
+    nome: str
+    email: str
+    papel: str
 
     model_config = ConfigDict(from_attributes=True)
