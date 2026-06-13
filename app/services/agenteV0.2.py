@@ -1,3 +1,19 @@
+#!/usr/bin/env python3
+"""
+=============================================================================
+  AGENTE INSIGHTUTIL - COM VALIDAÇÃO DE MAC ADDRESS ATIVA
+=============================================================================
+
+Segurança:
+  ✓ MAC address é a fonte da verdade (não pode ser spoofado facilmente)
+  ✓ Valida apenas interfaces com tráfego real (bytes_sent > 0, bytes_recv > 0)
+  ✓ Ignora interfaces virtuais (Docker, VirtualBox, VMware, KVM, etc)
+  ✓ JSON é um cache opcional (não a fonte de identidade)
+  ✓ Se JSON for apagado/corrompido, recupera automaticamente pelo MAC
+
+=============================================================================
+"""
+
 import os
 import sys
 import time
@@ -10,22 +26,88 @@ import requests
 import cpuinfo 
 import os, psutil, uuid
 from getmac import get_mac_address
-
-# Configuração de Logs para vermos o show acontecendo no terminal
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
+# ==========================================
+# CONFIGURAÇÃO DE LOGS
+# ==========================================
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
 
 # ==========================================
 # CONFIGURAÇÕES BASE
 # ==========================================
 URL_BASE = os.getenv("API_BASE_URL", "http://127.0.0.1:8000/api/v1")
-
-# Truque Sênior: Garante que o arquivo seja salvo EXATAMENTE na mesma pasta deste script
 DIRETORIO_ATUAL = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_CONFIG = os.path.join(DIRETORIO_ATUAL, "agente_config.json")
+INTERVALO_SEGUNDOS = 4
 
-INTERVALO_SEGUNDOS = 5
-
+# ==========================================
+# FUNÇÕES AUXILIARES
+# ==========================================
+ 
+def obter_mac_ativo_filtrado():
+    """
+    Obtém MAC address de interface de rede FÍSICA e com TRÁFEGO REAL
+    
+    Filtros aplicados:
+    1. Interfaces com tráfego real (bytes_sent > 0 e bytes_recv > 0)
+    2. Exclui VMs/emuladas (virtualbox, vmware, docker, etc)
+    3. Exclui loopback (validação por IP 127.x.x.x)
+    4. Retorna a primeira válida
+    
+    Returns:
+        tuple: (nome_interface, mac_address) ou (None, None) se não encontrar
+    """
+    stats = psutil.net_if_stats()
+    io_counters = psutil.net_io_counters(pernic=True)
+    if_addrs = psutil.net_if_addrs()
+    
+    # Termos comuns em nomes de interfaces virtuais para ignorar
+    termos_ignorar = [
+        'virtualbox', 'vbox', 'vmware', 'vmnet',  # VMs
+        'loopback', 'lo',                          # Loopback
+        'veth', 'docker', 'br-',                   # Docker
+        'virbr', 'qemu', 'vnet',                   # KVM
+        'tap', 'tun', 'teredo'                     # Tunnels
+    ]
+ 
+    for interface, addrs in if_addrs.items():
+        nome_minusculo = interface.lower()
+        
+        # 1. Filtra pelo nome da interface (exclui VMs e virtuais)
+        if any(termo in nome_minusculo for termo in termos_ignorar):
+            logger.debug(f"Ignorando interface virtual/emulada: {interface}")
+            continue
+            
+        # 2. Verifica se a interface está UP e tem tráfego real
+        if interface in stats and stats[interface].isup:
+            if interface in io_counters:
+                io = io_counters[interface]
+                
+                # Deve ter trafegado dados (bytes_sent > 0 e bytes_recv > 0)
+                if io.bytes_sent > 0 and io.bytes_recv > 0:
+                    # 3. Busca o MAC, garantindo que não é loopback
+                    mac = None
+                    is_loopback_ip = False
+                    
+                    for addr in addrs:
+                        # AF_LINK é o address family para MAC addresses
+                        if addr.family == psutil.AF_LINK:
+                            mac = addr.address
+                        # Validação extra: rejeita se tiver IP loopback (127.x.x.x)
+                        elif addr.address.startswith("127."):
+                            is_loopback_ip = True
+                    
+                    if mac and not is_loopback_ip:
+                        logger.info(f"✓ MAC encontrado: Interface={interface}, MAC={mac}")
+                        return interface, mac
+    
+    logger.warning("⚠️ Nenhuma interface física com tráfego ativo encontrada")
+    return None, None
+ 
+ 
 def obter_ip_local():
     """Descobre o IP local da máquina na rede."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -37,33 +119,30 @@ def obter_ip_local():
     finally:
         s.close()
     return ip
-
-def obter_mac_address():
-    """Obtém MAC address real da placa de rede (imutável)"""
-    mac = get_mac_address()
-    if not mac:
-        # Fallback: gera UUID persistente baseado em hardware
-        mac = str(uuid.getnode())
-    return mac.upper()
-
+ 
+ 
 def auto_registrar():
-    """Auto-descoberta baseada em MAC address"""
-    mac_real = obter_mac_address()
+    """
+    Fase 1: Auto-Discovery e Registro do Host na API
     
-    # ====== TENTA LER JSON (CACHE LOCAL) ======
-    if os.path.exists(ARQUIVO_CONFIG):
-        try:
-            with open(ARQUIVO_CONFIG, "r") as f:
-                config = json.load(f)
-                logger.info(f"JSON encontrado. ID: {config['id_host']}")
-                return config['id_host']  # ← Rápido, sem query
-        except Exception as e:
-            logger.warning(f"JSON corrompido ou ilegível: {e}")
-            # Continua... vai validar pelo MAC
+    Fluxo:
+    1. Coleta MAC address real (ativo, com tráfego)
+    2. Tenta validar no banco (endpoint /hosts/validar-mac)
+    3. Se não existe, registra como novo host
+    4. Salva arquivo JSON como cache (opcional, recuperável)
+    """
+    interface_name, mac_real = obter_mac_ativo_filtrado()
     
-    # ====== SE JSON NÃO EXISTE OU ESTÁ CORROMPIDO ======
-    # Consulta o banco usando MAC como chave
+    if not mac_real:
+        logger.error("❌ CRÍTICO: Não foi possível obter MAC address válido!")
+        logger.error("   Verifique se há interface de rede ativa com tráfego.")
+        sys.exit(1)
+    
+    logger.info(f"MAC Address obtido: {mac_real} (Interface: {interface_name})")
+    
+    # ====== TENTA VALIDAR NO BANCO (JSON pode estar corrompido) ======
     try:
+        logger.info("Validando host no banco...")
         resp = requests.post(
             f"{URL_BASE}/hosts/validar-mac",
             json={"mac_address": mac_real},
@@ -73,24 +152,162 @@ def auto_registrar():
         if resp.status_code == 200:
             host_data = resp.json()
             id_host = host_data["id_host"]
+            logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
             
-            # Reescreve o JSON para cache futuro
+            # Reescreve JSON como cache (fallback para consultas futuras)
             with open(ARQUIVO_CONFIG, "w") as f:
                 json.dump({
                     "id_host": id_host,
                     "mac_address": mac_real,
-                    "recuperado_em": datetime.now().isoformat()
-                }, f)
+                    "interface": interface_name
+                }, f, indent=2)
             
-            logger.info(f"✓ Host recuperado do banco! ID: {id_host}")
             return id_host
+    except Exception as e:
+        logger.warning(f"Erro ao validar no banco: {e}")
+    
+    # ====== REGISTRA COMO NOVO HOST ======
+    logger.info("Host não encontrado. Registrando como novo...")
+    
+    nome_comercial_cpu = cpuinfo.get_cpu_info()['brand_raw']
+    
+    dados_host = {
+        "nome": platform.node(),
+        "ip": obter_ip_local(),
+        "mac_address": mac_real,  # ← MAC é enviado aqui (validação)
+        "sistema_operacional": f"{platform.system()} {platform.release()}",
+        "ram_total_gb": round(psutil.virtual_memory().total / (1024 ** 3)),
+        "cpu_modelo": str(nome_comercial_cpu),
+        "cpu_nucleos": psutil.cpu_count(logical=True),
+        "armazenamento_total_gb": round(psutil.disk_usage('/').total / (1024 ** 3)),
+        "gpu_modelo": "N/A"
+    }
+    
+    try:
+        resposta = requests.post(
+            f"{URL_BASE}/hosts/registrar",
+            json=dados_host,
+            timeout=5
+        )
+        resposta.raise_for_status()
         
-        elif resp.status_code == 404:
-            # MAC não existe no banco → host novo
-            logger.info("MAC não encontrado. Registrando como novo host...")
-            return registrar_novo_host(mac_real)
+        novo_id = resposta.json()["id_host"]
+        
+        # Salva arquivo de cache
+        with open(ARQUIVO_CONFIG, "w") as f:
+            json.dump({
+                "id_host": novo_id,
+                "mac_address": mac_real,
+                "interface": interface_name
+            }, f, indent=2)
+        
+        logger.info(f"✓ Host registrado com sucesso! ID: {novo_id}")
+        logger.info(f"  Arquivo de cache: {ARQUIVO_CONFIG}")
+        return novo_id
     
     except Exception as e:
-        logger.error(f"Erro ao validar MAC: {e}")
-        # Tenta registrar como novo (fallback)
-        return registrar_novo_host(mac_real)
+        logger.error(f"❌ Falha ao registrar na API: {e}")
+        logger.error("   Verifique se o servidor FastAPI está rodando em http://127.0.0.1:8000")
+        sys.exit(1)
+ 
+ 
+def coletar_e_enviar(id_host):
+    """
+    Fase 2: Loop contínuo de envio de métricas
+    
+    Nota: MAC foi validado na inicialização (auto_registrar).
+    Se o agente parar e reiniciar, fará a validação novamente.
+    """
+    logger.info(f"Iniciando envio de métricas (a cada {INTERVALO_SEGUNDOS}s)...\n")
+    
+    contador_erros = 0
+    
+    while True:
+        try:
+            # ========== COLETA MÉTRICAS ==========
+            cpu_percentual = psutil.cpu_percent(interval=1)
+            ram = psutil.virtual_memory()
+            disco = psutil.disk_usage('/')
+            total_processos = len(psutil.pids())
+            
+            # ========== PREPARA E ENVIA ==========
+            metricas = [
+                {
+                    "id_host": id_host,
+                    "tipo_metrica": "cpu_uso",
+                    "valor": cpu_percentual,
+                    "unidade": "percentual"
+                },
+                {
+                    "id_host": id_host,
+                    "tipo_metrica": "ram_uso",
+                    "valor": ram.percent,
+                    "unidade": "percentual"
+                },
+                {
+                    "id_host": id_host,
+                    "tipo_metrica": "disco_uso",
+                    "valor": disco.percent,
+                    "unidade": "percentual"
+                },
+                {
+                    "id_host": id_host,
+                    "tipo_metrica": "processos_total",
+                    "valor": total_processos,
+                    "unidade": "quantidade"
+                },
+            ]
+            
+            for metrica in metricas:
+                requests.post(f"{URL_BASE}/metricas/", json=metrica, timeout=3)
+            
+            logger.info(
+                f"📡 CPU: {cpu_percentual:5.1f}% | "
+                f"RAM: {ram.percent:5.1f}% | "
+                f"Disco: {disco.percent:5.1f}% | "
+                f"Processos: {total_processos:4d}"
+            )
+            
+            # Reset contador de erros
+            contador_erros = 0
+        
+        except requests.exceptions.ConnectionError:
+            contador_erros += 1
+            if contador_erros <= 3:
+                logger.warning(f"⚠️ Falha de conexão ({contador_erros}/3). API offline? Tentando novamente...")
+            else:
+                logger.error("❌ Muitas falhas de conexão. Abortando.")
+                sys.exit(1)
+        
+        except Exception as e:
+            logger.error(f"❌ Erro ao enviar métricas: {e}")
+            contador_erros += 1
+            if contador_erros > 5:
+                logger.error("❌ Muitos erros. Abortando.")
+                sys.exit(1)
+        
+        time.sleep(INTERVALO_SEGUNDOS)
+ 
+ 
+# ==========================================
+# MAIN
+# ==========================================
+if __name__ == "__main__":
+    logger.info("="*70)
+    logger.info("  INICIANDO AGENTE INSIGHTUTIL")
+    logger.info("="*70)
+    logger.info(f"Configuração: API_BASE_URL={URL_BASE}")
+    logger.info(f"Cache: {ARQUIVO_CONFIG}\n")
+    
+    try:
+        meu_id = auto_registrar()
+        logger.info("")
+        coletar_e_enviar(meu_id)
+    
+    except KeyboardInterrupt:
+        logger.info("\n\n⏹️  Agente interrompido pelo usuário.")
+        sys.exit(0)
+    
+    except Exception as e:
+        logger.error(f"\n❌ ERRO CRÍTICO: {e}")
+        sys.exit(1)
