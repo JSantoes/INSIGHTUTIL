@@ -8,7 +8,6 @@ INSIGHTUTIL/
 │   ├── main.py                               # ⚙️ Aplicação principal + CORS + Lifespan
 │   ├── models.py                             # 📦 Modelos SQLAlchemy (Host, Metrica, Alerta)
 │   ├── schemas.py                            # 🗂️ Esquemas Pydantic de validação
-│   ├── database.py                           # 🗄️ Configuração AsyncSessionLocal e get_db()
 │   ├── tasks.py                              # 🛠️ Worker assíncrono para gravação de métricas
 │   ├── crud.py                               # 🔧 Funções CRUD (opcional)
 │   │
@@ -20,12 +19,17 @@ INSIGHTUTIL/
 │   │
 │   ├── 📁 services/
 │   │   ├── __init__.py
-│   │   └── monitor.py                        # 📊 Monitoramento (psutil)
+│   │   ├── database.py                        # 🗄️ Configuração AsyncSessionLocal e get_db()
+│   │   ├── monitor.py                         # 📊 Monitoramento (psutil)
+│   │   └── Auth/                              # 🔐 Autenticação (JWT + refresh tokens)
+│   │       ├── auth_router.py
+│   │       └── auth_service.py
+│   │   └── agenteV0.2.py                      # 🤖 Agente local (registro e envio de métricas)
 │   │
 │   └── 📁 models/
 │       ├── __init__.py
 │       ├── enums.py                          # 🔤 Enums (TipoMetricaEnum, UnidadeEnum, etc)
-│       └── models.py                         # 📦 Import dos modelos (alternativo)
+│       └── models.py                         # 📦 Modelos SQLAlchemy principais
 │
 ├── 📁 resources/                              # FRONTEND (Vue.js)
 │   ├── 📁 css/
