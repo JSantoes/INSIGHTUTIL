@@ -110,6 +110,11 @@ Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Mo
 - ✅ **psutil** - Monitoramento do sistema
 - ✅ **uvicorn** - Servidor ASGI
 - ✅ **CORS** - Configurado para localhost
+ - ✅ **SQLAlchemy (Async)** - Sessões assíncronas com `asyncpg`
+ - ✅ **Alembic** - Migrations (TimescaleDB + Postgres types)
+ - ✅ **python-dotenv** - Carregamento de `.env`
+ - ✅ **passlib / bcrypt** - Hash de senhas
+ - ✅ **python-jose** - JWT (access token)
 
 ---
 
@@ -119,6 +124,8 @@ Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Mo
 2. ✅ **QUICKSTART.md** - Guia rápido de início
 3. ✅ **TESTING.md** - Guia de testes
 4. ✅ **IMPLEMENTATION.md** - Este arquivo (resumo)
+
+5. ✅ **BACKEND_OVERVIEW.md** - Visão prática do backend, env vars e rotas
 
 ---
 
@@ -318,6 +325,18 @@ uvicorn
    - Settings persistentes
    - API URL configurável
    - Limites personalizáveis
+
+6. ✅ **Autenticação implementada**
+   - JWT access tokens + refresh tokens persistidos no banco
+   - Rotação de refresh tokens ao usar `/auth/refresh`
+
+7. ✅ **Banco de dados assíncrono e migrações**
+   - `DATABASE_URL` usa `postgresql+asyncpg`
+   - Migrations via Alembic (existem scripts para criar ENUMs e alterar schema)
+
+8. ✅ **Agente local**
+   - `app/services/agenteV0.2.py` registra o host por MAC e envia métricas para a API
+   - Agente valida MAC no servidor e salva cache local opcional
 
 ---
 
