@@ -143,12 +143,11 @@ def auto_registrar():
     # ====== TENTA VALIDAR NO BANCO (JSON pode estar corrompido) ======
     try:
         logger.info("Validando host no banco...")
-        resp = requests.post(
+        resp = requests.get(
             f"{URL_BASE}/hosts/validar-mac",
-            json={"mac_address": mac_real},
+            params={"mac_address": mac_real},
             timeout=5
-        )
-        
+)
         if resp.status_code == 200:
             host_data = resp.json()
             id_host = host_data["id_host"]
@@ -174,7 +173,7 @@ def auto_registrar():
     dados_host = {
         "nome": platform.node(),
         "ip": obter_ip_local(),
-        "mac_address": mac_real,  # ← MAC é enviado aqui (validação)
+        "mac_address": mac_real, 
         "sistema_operacional": f"{platform.system()} {platform.release()}",
         "ram_total_gb": round(psutil.virtual_memory().total / (1024 ** 3)),
         "cpu_modelo": str(nome_comercial_cpu),
