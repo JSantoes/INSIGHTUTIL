@@ -4,6 +4,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas
 from app.models.models import Host
 
+async def get_hosts(db: AsyncSession, ativo: bool | None = None, skip: int = 0, limit: int = 100):
+    query = select(Host).offset(skip).limit(limit)
+    if ativo is not None:
+        query = query.where(Host.ativo == ativo)
+    query = query.order_by(Host.id_host.asc())
+    resultado = await db.execute(query)
+    return resultado.scalars().all()
+
+async def get_host_by_id(db: AsyncSession, id_host: int) -> Host | None:
+    query = select(Host).where(Host.id_host == id_host)
+    resultado = await db.execute(query)
+    return resultado.scalar_one_or_none()
+
 
 async def get_host_by_mac(db: AsyncSession, mac_address: str) -> Host | None:
     query = select(Host).where(Host.mac_address == mac_address)

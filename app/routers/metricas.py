@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas, tasks
@@ -31,3 +31,23 @@ async def listar_metricas_por_host(
     db: AsyncSession = Depends(get_db),
 ):
     return await crud_metricas.get_metricas_by_host(db, id_host, skip, limit)
+
+@router.get("/ultimas/{id_host}")
+async def ultimas_metricas_por_host(id_host: int, db: AsyncSession = Depends(get_db)):
+    metricas = await crud_metricas.get_ultimas_por_host(db, id_host)
+
+    if not metricas:
+        raise HTTPException(status_code=404, detail=f"Sem métricas para o host {id_host}")
+
+    ultimas: dict = {}
+    for m in metricas:
+        chave = m.tipo_metrica.value if hasattr(m.tipo_metrica, "value") else str(m.tipo_metrica)
+        if chave not in ultimas:
+            ultimas[chave] = {
+                "tipo_metrica": chave,
+                "valor": m.valor,
+                "unidade": m.unidade.value if hasattr(m.unidade, "value") else str(m.unidade),
+                "data_coleta": m.data_coleta.isoformat(),
+            }
+
+    return {"id_host": id_host, "metricas": ultimas}

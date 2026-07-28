@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
@@ -7,8 +7,24 @@ from app.services.database import get_db
 
 router = APIRouter(prefix="/api/v1/hosts", tags=["Hosts"])
 
+@router.get("/", response_model=list[schemas.HostResponse])
+async def listar_hosts(
+    ativo: bool | None = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
+    db: AsyncSession = Depends(get_db),
+):
+    return await crud_hosts.get_hosts(db, ativo, skip, limit)
+
+@router.get("/{id_host}", response_model=schemas.HostResponse)
+async def obter_host(id_host: int, db: AsyncSession = Depends(get_db)):
+    host = await crud_hosts.get_host_by_id(db, id_host)
+    if host is None:
+        raise HTTPException(status_code=404, detail=f"Host {id_host} não encontrado")
+    return host
+
 @router.get("/validar-mac")
-async def validar_mac(mac_address: str, db: AsyncSession = Depends(get_db)):
+async def validar_mac(mac_address: schemas.MacValidate, db: AsyncSession = Depends(get_db)):
     host = await crud_hosts.get_host_by_mac(db, mac_address)
     if not host:
         raise HTTPException(status_code=404, detail="Host não encontrado")
@@ -28,7 +44,6 @@ async def registrar_host(host_data: schemas.HostCreate, db: AsyncSession = Depen
         await db.rollback()
         raise HTTPException(status_code=500, detail=f"Erro ao registar host: {str(e)}")
 
-
 @router.post("/", response_model=schemas.HostResponse)
 async def criar_host(host: schemas.HostCreate, db: AsyncSession = Depends(get_db)):
     try:
@@ -40,5 +55,4 @@ async def criar_host(host: schemas.HostCreate, db: AsyncSession = Depends(get_db
 
     except Exception as e:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Erro ao criar host: {str(e)}")
-    
+        raise HTTPException(status_code=500, detail=f"Erro ao criar host: {str(e)}")   

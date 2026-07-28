@@ -20,3 +20,13 @@ async def get_metricas_by_host(db: AsyncSession, id_host: int, skip: int = 0, li
     )
     resultado = await db.execute(query)
     return resultado.scalars().all()
+
+async def get_ultimas_por_host(db: AsyncSession, id_host: int, amostra: int = 500):
+    query = (
+        select(Metrica)
+        .where(Metrica.id_host == id_host)
+        .order_by(desc(Metrica.data_coleta))
+        .limit(amostra)
+    )
+    resultado = await db.execute(query)
+    return resultado.scalars().all()

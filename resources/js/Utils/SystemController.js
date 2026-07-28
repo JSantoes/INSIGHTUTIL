@@ -1,122 +1,143 @@
 // SystemController.js - Controller para gerenciar dados do sistema
+// Adaptado para a arquitetura baseada em agentes (v0.2+).
+// - Hosts são descobertos via /api/v1/hosts/
+// - Métricas atuais via /api/v1/metricas/ultimas/{id_host}
+// - Histórico via /api/v1/metricas/host/{id_host}
+
+// Padrão vazio = URL relativa.
+// Em dev, o proxy do Vite encaminha /api -> http://localhost:8000.
+// Em prod, um reverse proxy (nginx) faz o mesmo.
+// Se o usuário definir uma URL absoluta nas Settings, ela tem precedência.
+const DEFAULT_API_URL = '';
+
 class SystemController {
   constructor() {
     this.apiUrl = this.getApiUrl();
   }
 
+  // Sempre relê a URL das Settings (pode mudar em runtime)
   getApiUrl() {
-    const settings = localStorage.getItem('insightutil_settings');
-    if (settings) {
-      const parsed = JSON.parse(settings);
-      return parsed.apiUrl || 'http://localhost:8000';
+    try {
+      const settings = localStorage.getItem('insightutil_settings');
+      if (settings) {
+        const parsed = JSON.parse(settings);
+        if (parsed.apiUrl) {
+          return parsed.apiUrl.replace(/\/$/, '');
+        }
+      }
+    } catch (_) {
+      // ignore parse errors
     }
-    return 'http://localhost:8000';
+    return DEFAULT_API_URL;
   }
 
-  async getCpuInfo() {
-    try {
-      const response = await fetch(`${this.apiUrl}/cpu`);
-      if (!response.ok) {
-        throw new Error('Erro ao buscar informações de CPU');
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Erro ao buscar CPU:', error);
-      return {
-        percent_total: 0,
-        percent_per_core: []
-      };
+  // Helper de fetch com timeout implícito do navegador + tratamento único
+  async _get(path) {
+    const url = `${this.getApiUrl()}${path}`;
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} em ${path}`);
     }
+    return await resp.json();
   }
 
-  async getMemoryInfo() {
-    try {
-      const response = await fetch(`${this.apiUrl}/memory`);
-      if (!response.ok) {
-        throw new Error('Erro ao buscar informações de memória');
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Erro ao buscar memória:', error);
-      return {
-        total_gb: 0,
-        used_gb: 0,
-        available_gb: 0,
-        percent: 0
-      };
-    }
-  }
+  // =============================================================
+  // HOSTS (AGENTES REGISTRADOS)
+  // =============================================================
 
-  async getDiskInfo() {
+  /**
+   * Lista todos os agentes (hosts) cadastrados no backend.
+   * Retorna [] em caso de erro (ex.: backend offline).
+   */
+  async getHosts() {
     try {
-      const response = await fetch(`${this.apiUrl}/disk`);
-      if (!response.ok) {
-        throw new Error('Erro ao buscar informações de disco');
-      }
-      return await response.json();
+      return await this._get('/api/v1/hosts/');
     } catch (error) {
-      console.error('Erro ao buscar disco:', error);
+      console.error('Erro ao buscar hosts:', error);
       return [];
     }
   }
 
-  async getNetworkInfo() {
+  /** Dados cadastrais de um host específico. */
+  async getHost(idHost) {
+    return await this._get(`/api/v1/hosts/${idHost}`);
+  }
+
+  // =============================================================
+  // MÉTRICAS
+  // =============================================================
+
+  /**
+   * Retorna as métricas mais recentes de cada tipo para um host.
+   * Formato: { id_host, metricas: { cpu_uso: {...}, ram_uso: {...}, ... } }
+   * Retorna objeto vazio em caso de erro ou sem dados.
+   */
+  async getLatestMetrics(idHost) {
     try {
-      const response = await fetch(`${this.apiUrl}/network`);
-      if (!response.ok) {
-        throw new Error('Erro ao buscar informações de rede');
-      }
-      return await response.json();
+      return await this._get(`/api/v1/metricas/ultimas/${idHost}`);
     } catch (error) {
-      console.error('Erro ao buscar rede:', error);
-      return {
-        bytes_sent_gb: 0,
-        bytes_recv_gb: 0
-      };
+      console.error(`Erro ao buscar métricas do host ${idHost}:`, error);
+      return { id_host: idHost, metricas: {} };
     }
   }
 
-  async getProcessCount() {
+  /**
+   * Histórico de métricas de um host.
+   * Retorna lista ordenada (mais recente primeiro).
+   */
+  async getMetricHistory(idHost, limit = 100) {
     try {
-      const response = await fetch(`${this.apiUrl}/process_count`);
-      if (!response.ok) {
-        throw new Error('Erro ao buscar contagem de processos');
-      }
-      const data = await response.json();
-      return data.process_count || 0;
+      return await this._get(`/api/v1/metricas/host/${idHost}?limit=${limit}`);
     } catch (error) {
-      console.error('Erro ao buscar processos:', error);
-      return 0;
+      console.error(`Erro ao buscar histórico do host ${idHost}:`, error);
+      return [];
     }
   }
 
+  // =============================================================
+  // AGREGADO PARA O DASHBOARD
+  // =============================================================
+
+  /**
+   * Busca hosts + últimas métricas de cada um.
+   * Retorna: { hosts: [{ ...host, metricas: {...}, status: 'online'|'offline'|'unknown' }] }
+   */
   async getAllSystemData() {
-    try {
-      const [cpu, memory, disks, network, processCount] = await Promise.all([
-        this.getCpuInfo(),
-        this.getMemoryInfo(),
-        this.getDiskInfo(),
-        this.getNetworkInfo(),
-        this.getProcessCount()
-      ]);
+    const hosts = await this.getHosts();
 
-      return {
-        cpu,
-        memory,
-        disks,
-        network,
-        processCount
-      };
-    } catch (error) {
-      console.error('Erro ao buscar todos os dados do sistema:', error);
-      return {
-        cpu: { percent_total: 0, percent_per_core: [] },
-        memory: { total_gb: 0, used_gb: 0, available_gb: 0, percent: 0 },
-        disks: [],
-        network: { bytes_sent_gb: 0, bytes_recv_gb: 0 },
-        processCount: 0
-      };
+    // Para cada host, busca suas métricas mais recentes em paralelo
+    const hostsComMetricas = await Promise.all(
+      hosts.map(async (host) => {
+        const latest = await this.getLatestMetrics(host.id_host);
+        const metricas = latest.metricas || {};
+
+        // Determina status do agente com base no timestamp da última métrica
+        let status = 'unknown';
+        const ts = this._ultimaColeta(metricas);
+        if (ts) {
+          const diffMs = Date.now() - new Date(ts).getTime();
+          // Agente envia a cada 4s (v0.2). Considera online se < 30s.
+          if (diffMs < 30000) status = 'online';
+          else if (diffMs < 120000) status = 'warning';
+          else status = 'offline';
+        }
+
+        return { ...host, metricas, status };
+      })
+    );
+
+    return { hosts: hostsComMetricas };
+  }
+
+  _ultimaColeta(metricas) {
+    let maisRecente = null;
+    for (const chave of Object.keys(metricas)) {
+      const ts = metricas[chave]?.data_coleta;
+      if (ts && (!maisRecente || new Date(ts) > new Date(maisRecente))) {
+        maisRecente = ts;
+      }
     }
+    return maisRecente;
   }
 }
 

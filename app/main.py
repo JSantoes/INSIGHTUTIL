@@ -20,7 +20,7 @@ from app.services.Auth.auth_router import router as auth_router
 logger = logging.getLogger(__name__)
 
 # ── Variáveis de ambiente ──────────────────────────────────────────────────
-_raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "http://10.61.1.61:3000")
 ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",")]
 _ENV = os.getenv("ENV", "development")
 

@@ -40,4 +40,4 @@ Write-Host "Pressione Ctrl+C para parar o servidor" -ForegroundColor Yellow
 Write-Host ""
 
 # Iniciar servidor
-python -m uvicorn app.main:app --reload --host 172.19.3.198 --port 8000
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000

@@ -11,13 +11,15 @@ export default defineConfig({
     }
   },
   server: {
+    host: true,
     port: 3000,
     proxy: {
-      '/cpu': 'http://localhost:8000',
-      '/memory': 'http://localhost:8000',
-      '/disk': 'http://localhost:8000',
-      '/network': 'http://localhost:8000',
-      '/process_count': 'http://localhost:8000'
+      // Arquitetura baseada em agentes (v0.2+):
+      // todos os endpoints do backend estão sob /api/v1
+      '/api': {
+        target: 'http://10.61.1.61:8000',
+        changeOrigin: true
+      }
     }
   }
 });
