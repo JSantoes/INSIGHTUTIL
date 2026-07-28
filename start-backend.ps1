@@ -40,4 +40,8 @@ Write-Host "Pressione Ctrl+C para parar o servidor" -ForegroundColor Yellow
 Write-Host ""
 
 # Iniciar servidor
-python -m uvicorn app.main:app --reload --host 172.19.3.198 --port 8000
+# Bind em 0.0.0.0 garante que o backend seja alcançável tanto via
+# localhost/127.0.0.1 (proxy do Vite e agente local) quanto via IP da LAN
+# (agentes remotos). Antes estava preso a um IP de LAN específico, o que
+# impedia o proxy do Vite (localhost:8000) de acessar a API.
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000

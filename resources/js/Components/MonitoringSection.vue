@@ -2,12 +2,18 @@
   <div class="monitoring-section">
     <div class="section-header">
       <div>
-        <h2 class="section-title">Monitoramento em Tempo Real</h2>
-        <p class="section-description">Acompanhe o desempenho do sistema em tempo real.</p>
+        <h2 class="section-title">Monitoramento de Agentes</h2>
+        <p class="section-description">Acompanhe em tempo real os hosts monitorados pelos agentes InsightUtil.</p>
       </div>
-      
+
       <div class="section-actions">
-        <button 
+        <div class="status-pills">
+          <span class="status-pill online">{{ summary.online }} online</span>
+          <span class="status-pill warning">{{ summary.warning }} inativos</span>
+          <span class="status-pill offline">{{ summary.offline }} offline</span>
+        </div>
+
+        <button
           :class="['btn', autoRefresh ? 'btn-primary' : 'btn-secondary']"
           @click="toggleAutoRefresh"
         >
@@ -20,103 +26,194 @@
       </div>
     </div>
 
-    <!-- Métricas gerais -->
-    <div class="metrics-grid">
-      <MetricCard 
-        title="CPU"
-        :value="systemData.cpu.percent_total"
-        unit="%"
-        :trend="5.2"
-        icon="cpu"
-      />
-      
-      <MetricCard 
-        title="Memória RAM"
-        :value="systemData.memory.percent"
-        unit="%"
-        :trend="-2.1"
-        icon="memory"
-      />
-      
-      <MetricCard 
-        title="Processos"
-        :value="systemData.processCount"
-        unit=""
-        :trend="3.8"
-        icon="process"
-      />
-      
-      <MetricCard 
-        title="Rede - Enviado"
-        :value="systemData.network.bytes_sent_gb"
-        unit="GB"
-        :trend="12.5"
-        icon="network"
-      />
+    <!-- Estado de carregamento -->
+    <div v-if="loading" class="loading-state card">
+      <div class="spinner"></div>
+      <p>Carregando agentes...</p>
     </div>
 
-    <!-- Detalhes de CPU -->
-    <div class="detail-section">
-      <h3 class="detail-title">Detalhes de CPU</h3>
-      <div class="cpu-cores">
-        <div v-for="(core, index) in systemData.cpu.percent_per_core" :key="index" class="core-item">
-          <div class="core-header">
-            <span class="core-label">Core {{ index + 1 }}</span>
-            <span class="core-value">{{ core.toFixed(1) }}%</span>
-          </div>
-          <div class="progress-bar">
-            <div class="progress-fill" :style="{ width: core + '%', backgroundColor: getColorByCpuUsage(core) }"></div>
-          </div>
-        </div>
+    <!-- Estado vazio: nenhum agente registrado -->
+    <div v-else-if="hosts.length === 0" class="empty-state card">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+      <h3>Nenhum agente registrado</h3>
+      <p>Execute o agente (<code>agenteV0.2.py</code>) nas máquinas que deseja monitorar.</p>
+    </div>
+
+    <template v-else>
+      <!-- Resumo geral -->
+      <div class="metrics-grid">
+        <MetricCard
+          title="Agentes Ativos"
+          :value="summary.online"
+          unit=""
+          icon="process"
+        />
+        <MetricCard
+          title="Total de Hosts"
+          :value="summary.total"
+          unit=""
+          icon="cpu"
+        />
+        <MetricCard
+          title="Agentes Offline"
+          :value="summary.offline"
+          unit=""
+          icon="network"
+        />
       </div>
-    </div>
 
-    <!-- Detalhes de Memória -->
-    <div class="detail-section">
-      <h3 class="detail-title">Detalhes de Memória</h3>
-      <div class="memory-details card">
-        <div class="memory-item">
-          <span class="memory-label">Total:</span>
-          <span class="memory-value">{{ systemData.memory.total_gb }} GB</span>
-        </div>
-        <div class="memory-item">
-          <span class="memory-label">Usado:</span>
-          <span class="memory-value">{{ systemData.memory.used_gb }} GB</span>
-        </div>
-        <div class="memory-item">
-          <span class="memory-label">Disponível:</span>
-          <span class="memory-value">{{ systemData.memory.available_gb }} GB</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Discos -->
-    <div class="detail-section">
-      <h3 class="detail-title">Discos</h3>
-      <div class="disks-grid">
-        <div v-for="disk in systemData.disks" :key="disk.device" class="disk-card card">
-          <div class="disk-header">
-            <h4 class="disk-name">{{ disk.device }}</h4>
-            <span class="disk-mount">{{ disk.mountpoint }}</span>
-          </div>
-          <div class="disk-usage">
-            <div class="progress-bar">
-              <div class="progress-fill" :style="{ width: disk.percent + '%', backgroundColor: getColorByDiskUsage(disk.percent) }"></div>
+      <!-- Lista de agentes (hosts) -->
+      <div class="detail-section">
+        <h3 class="detail-title">Hosts Monitorados</h3>
+        <div class="hosts-grid">
+          <div
+            v-for="host in hosts"
+            :key="host.id_host"
+            :class="['host-card', 'card', { selected: selectedHostId === host.id_host }]"
+            @click="selectHost(host.id_host)"
+          >
+            <div class="host-header">
+              <div class="host-info">
+                <h4 class="host-name">{{ host.nome }}</h4>
+                <span class="host-ip">{{ host.ip }}</span>
+              </div>
+              <span :class="['host-status-badge', host.status]">
+                <span class="status-dot" :style="{ backgroundColor: statusColor(host.status) }"></span>
+                {{ statusText(host.status) }}
+              </span>
             </div>
-            <div class="disk-stats">
-              <span>{{ disk.used_gb }} GB / {{ disk.total_gb }} GB</span>
-              <span class="disk-percent">{{ disk.percent.toFixed(1) }}%</span>
+
+            <div class="host-metrics-mini">
+              <div class="mini-metric">
+                <span class="mini-label">CPU</span>
+                <span class="mini-value">{{ metricValue(host, 'cpu_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="mini-metric">
+                <span class="mini-label">RAM</span>
+                <span class="mini-value">{{ metricValue(host, 'ram_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="mini-metric">
+                <span class="mini-label">Disco</span>
+                <span class="mini-value">{{ metricValue(host, 'disco_uso').toFixed(1) }}%</span>
+              </div>
+            </div>
+
+            <div class="host-footer">
+              <span class="host-mac">MAC: {{ host.mac_address }}</span>
+              <span class="host-last-seen">{{ lastSeen(host) }}</span>
             </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <!-- Detalhes do host selecionado -->
+      <div v-if="selectedHost" class="detail-section">
+        <h3 class="detail-title">Detalhes — {{ selectedHost.nome }}</h3>
+
+        <div class="metrics-grid">
+          <MetricCard
+            title="CPU"
+            :value="metricValue(selectedHost, 'cpu_uso')"
+            unit="%"
+            icon="cpu"
+          />
+          <MetricCard
+            title="Memória RAM"
+            :value="metricValue(selectedHost, 'ram_uso')"
+            unit="%"
+            icon="memory"
+          />
+          <MetricCard
+            title="Disco"
+            :value="metricValue(selectedHost, 'disco_uso')"
+            unit="%"
+            icon="network"
+          />
+          <MetricCard
+            title="Processos"
+            :value="metricValue(selectedHost, 'processos_total')"
+            unit=""
+            icon="process"
+          />
+        </div>
+
+        <!-- Hardware do host (cadastro) -->
+        <div class="detail-section">
+          <h4 class="detail-subtitle">Hardware do Agente</h4>
+          <div class="host-details card">
+            <div class="detail-item">
+              <span class="detail-label">Sistema Operacional:</span>
+              <span class="detail-value">{{ selectedHost.sistema_operacional }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">CPU:</span>
+              <span class="detail-value">{{ selectedHost.cpu_modelo }} ({{ selectedHost.cpu_nucleos }} núcleos)</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">RAM Total:</span>
+              <span class="detail-value">{{ selectedHost.ram_total_gb }} GB</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Armazenamento Total:</span>
+              <span class="detail-value">{{ selectedHost.armazenamento_total_gb }} GB</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">MAC Address:</span>
+              <span class="detail-value">{{ selectedHost.mac_address }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">ID do Host:</span>
+              <span class="detail-value">#{{ selectedHost.id_host }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Uso de recursos (barras) -->
+        <div class="detail-section">
+          <h4 class="detail-subtitle">Uso de Recursos</h4>
+          <div class="resource-bars card">
+            <div class="resource-item">
+              <div class="resource-header">
+                <span class="resource-label">CPU</span>
+                <span class="resource-value">{{ metricValue(selectedHost, 'cpu_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" :style="{ width: metricValue(selectedHost, 'cpu_uso') + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'cpu_uso'), 50, 75) }"></div>
+              </div>
+            </div>
+
+            <div class="resource-item">
+              <div class="resource-header">
+                <span class="resource-label">Memória RAM</span>
+                <span class="resource-value">{{ metricValue(selectedHost, 'ram_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" :style="{ width: metricValue(selectedHost, 'ram_uso') + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'ram_uso'), 70, 85) }"></div>
+              </div>
+            </div>
+
+            <div class="resource-item">
+              <div class="resource-header">
+                <span class="resource-label">Disco</span>
+                <span class="resource-value">{{ metricValue(selectedHost, 'disco_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" :style="{ width: metricValue(selectedHost, 'disco_uso') + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'disco_uso'), 70, 85) }"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script>
 import MetricCard from './MetricCard.vue';
 import SystemController from '../Utils/SystemController';
+import SystemModel from '../Utils/SystemModel';
 
 export default {
   name: 'MonitoringSection',
@@ -127,28 +224,33 @@ export default {
     return {
       autoRefresh: true,
       refreshInterval: null,
-      systemData: {
-        cpu: {
-          percent_total: 0,
-          percent_per_core: []
-        },
-        memory: {
-          total_gb: 0,
-          used_gb: 0,
-          available_gb: 0,
-          percent: 0
-        },
-        disks: [],
-        network: {
-          bytes_sent_gb: 0,
-          bytes_recv_gb: 0
-        },
-        processCount: 0
-      }
+      loading: true,
+      model: new SystemModel(),
+      hosts: [],
+      selectedHostId: null,
+      error: null
+    };
+  },
+  computed: {
+    summary() {
+      const total = this.hosts.length;
+      const online = this.hosts.filter(h => h.status === 'online').length;
+      const warning = this.hosts.filter(h => h.status === 'warning').length;
+      const offline = this.hosts.filter(h => h.status === 'offline').length;
+      return { total, online, warning, offline };
+    },
+    selectedHost() {
+      return this.hosts.find(h => h.id_host === this.selectedHostId) || null;
     }
   },
   mounted() {
-    this.loadSystemData();
+    this.loadSystemData().then(() => {
+      // Seleciona automaticamente o primeiro host online (ou o primeiro disponível)
+      if (this.hosts.length > 0 && this.selectedHostId === null) {
+        const firstOnline = this.hosts.find(h => h.status === 'online');
+        this.selectedHostId = (firstOnline || this.hosts[0]).id_host;
+      }
+    });
     if (this.autoRefresh) {
       this.startAutoRefresh();
     }
@@ -160,10 +262,19 @@ export default {
     async loadSystemData() {
       try {
         const controller = new SystemController();
-        this.systemData = await controller.getAllSystemData();
+        const data = await controller.getAllSystemData();
+        this.model.update(data);
+        this.hosts = this.model.getHosts();
+        this.error = null;
       } catch (error) {
         console.error('Erro ao carregar dados do sistema:', error);
+        this.error = 'Falha ao conectar com a API.';
+      } finally {
+        this.loading = false;
       }
+    },
+    selectHost(idHost) {
+      this.selectedHostId = idHost;
     },
     toggleAutoRefresh() {
       this.autoRefresh = !this.autoRefresh;
@@ -174,9 +285,10 @@ export default {
       }
     },
     startAutoRefresh() {
+      // 4s para acompanhar o intervalo do agente v0.2
       this.refreshInterval = setInterval(() => {
         this.loadSystemData();
-      }, 3000);
+      }, 4000);
     },
     stopAutoRefresh() {
       if (this.refreshInterval) {
@@ -184,14 +296,35 @@ export default {
         this.refreshInterval = null;
       }
     },
-    getColorByCpuUsage(percent) {
-      if (percent < 50) return 'var(--color-success)';
-      if (percent < 75) return 'var(--color-warning)';
-      return 'var(--color-danger)';
+    metricValue(host, tipoMetrica) {
+      const m = host?.metricas?.[tipoMetrica];
+      return m ? Number(m.valor) || 0 : 0;
     },
-    getColorByDiskUsage(percent) {
-      if (percent < 70) return 'var(--color-success)';
-      if (percent < 85) return 'var(--color-warning)';
+    statusColor(status) {
+      return this.model.getStatusColor(status);
+    },
+    statusText(status) {
+      return this.model.getStatusText(status);
+    },
+    lastSeen(host) {
+      let ts = null;
+      const metricas = host?.metricas || {};
+      for (const chave of Object.keys(metricas)) {
+        const t = metricas[chave]?.data_coleta;
+        if (t && (!ts || new Date(t) > new Date(ts))) ts = t;
+      }
+      if (!ts) return 'Sem dados';
+      const diffMs = Date.now() - new Date(ts).getTime();
+      const sec = Math.floor(diffMs / 1000);
+      if (sec < 60) return `há ${sec}s`;
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `há ${min}min`;
+      const hr = Math.floor(min / 60);
+      return `há ${hr}h`;
+    },
+    colorByUsage(percent, warnThreshold, critThreshold) {
+      if (percent < warnThreshold) return 'var(--color-success)';
+      if (percent < critThreshold) return 'var(--color-warning)';
       return 'var(--color-danger)';
     }
   }
@@ -208,6 +341,8 @@ export default {
   justify-content: space-between;
   align-items: flex-start;
   margin-bottom: 2rem;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .section-title {
@@ -222,7 +357,36 @@ export default {
 
 .section-actions {
   display: flex;
-  gap: 0.75rem;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.status-pills {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.status-pill {
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.status-pill.online {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: var(--color-success);
+}
+
+.status-pill.warning {
+  background-color: rgba(245, 158, 11, 0.15);
+  color: var(--color-warning);
+}
+
+.status-pill.offline {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: var(--color-danger);
 }
 
 .icon {
@@ -236,6 +400,50 @@ export default {
   margin-bottom: 2rem;
 }
 
+/* Estados de carregamento e vazio */
+.loading-state,
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 2rem;
+  text-align: center;
+  gap: 1rem;
+  color: var(--color-text-secondary);
+}
+
+.empty-state svg {
+  color: var(--color-text-secondary);
+  opacity: 0.5;
+}
+
+.empty-state h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.empty-state code {
+  background-color: var(--color-bg-hover);
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--color-bg-hover);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
 .detail-section {
   margin-bottom: 2rem;
 }
@@ -246,31 +454,187 @@ export default {
   margin-bottom: 1rem;
 }
 
-.cpu-cores {
+.detail-subtitle {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+  color: var(--color-text-secondary);
+}
+
+/* Grid de hosts */
+.hosts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 1.5rem;
 }
 
-.core-item {
-  padding: 1rem;
-  background-color: var(--color-bg-card);
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-border);
+.host-card {
+  padding: 1.5rem;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+  border: 2px solid var(--color-border);
 }
 
-.core-header {
+.host-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-primary);
+}
+
+.host-card.selected {
+  border-color: var(--color-primary);
+  background-color: rgba(59, 130, 246, 0.05);
+}
+
+.host-header {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 0.5rem;
+  align-items: flex-start;
+  margin-bottom: 1rem;
 }
 
-.core-label {
+.host-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.host-name {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.host-ip {
   font-size: 0.875rem;
   color: var(--color-text-secondary);
 }
 
-.core-value {
+.host-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: var(--color-bg-hover);
+}
+
+.host-status-badge .status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.host-status-badge.online {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: var(--color-success);
+}
+
+.host-status-badge.warning {
+  background-color: rgba(245, 158, 11, 0.15);
+  color: var(--color-warning);
+}
+
+.host-status-badge.offline {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: var(--color-danger);
+}
+
+.host-status-badge.unknown {
+  background-color: var(--color-bg-hover);
+  color: var(--color-text-secondary);
+}
+
+.host-metrics-mini {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mini-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.mini-label {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+}
+
+.mini-value {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.host-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+
+.host-mac {
+  font-family: monospace;
+}
+
+.host-last-seen {
+  font-weight: 500;
+}
+
+/* Detalhes do host */
+.host-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.detail-label {
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+}
+
+.detail-value {
+  font-weight: 500;
+}
+
+/* Barras de recursos */
+.resource-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+}
+
+.resource-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.resource-header {
+  display: flex;
+  justify-content: space-between;
+}
+
+.resource-label {
+  font-weight: 500;
+}
+
+.resource-value {
   font-weight: 600;
 }
 
@@ -284,67 +648,5 @@ export default {
 .progress-fill {
   height: 100%;
   transition: width 0.3s ease;
-}
-
-.memory-details {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1.5rem;
-}
-
-.memory-item {
-  display: flex;
-  justify-content: space-between;
-}
-
-.memory-label {
-  color: var(--color-text-secondary);
-}
-
-.memory-value {
-  font-weight: 600;
-}
-
-.disks-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 1.5rem;
-}
-
-.disk-card {
-  padding: 1.5rem;
-}
-
-.disk-header {
-  margin-bottom: 1rem;
-}
-
-.disk-name {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-bottom: 0.25rem;
-}
-
-.disk-mount {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-}
-
-.disk-usage {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.disk-stats {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-}
-
-.disk-percent {
-  font-weight: 600;
-  color: var(--color-text-primary);
 }
 </style>

@@ -56,6 +56,7 @@
           <select v-model="settings.refreshInterval" class="setting-select">
             <option value="1000">1 segundo</option>
             <option value="3000">3 segundos</option>
+            <option value="4000">4 segundos (padrão do agente)</option>
             <option value="5000">5 segundos</option>
             <option value="10000">10 segundos</option>
           </select>
@@ -96,13 +97,13 @@
         <div class="setting-item">
           <div class="setting-info">
             <label class="setting-label">URL da API</label>
-            <span class="setting-description">Endereço do servidor backend</span>
+            <span class="setting-description">Endereço do servidor backend (vazio = automático via proxy)</span>
           </div>
           <input 
             type="text" 
             v-model="settings.apiUrl" 
             class="setting-input"
-            placeholder="http://localhost:8000"
+            placeholder="Vazio = automático. Ex.: http://localhost:8000"
           >
         </div>
       </div>
@@ -124,10 +125,10 @@ export default {
         autoUpdate: true,
         darkTheme: true,
         notifications: true,
-        refreshInterval: 3000,
+        refreshInterval: 4000,
         cpuThreshold: 80,
         memoryThreshold: 85,
-        apiUrl: 'http://localhost:8000'
+        apiUrl: ''
       }
     }
   },
@@ -150,10 +151,10 @@ export default {
         autoUpdate: true,
         darkTheme: true,
         notifications: true,
-        refreshInterval: 3000,
+        refreshInterval: 4000,
         cpuThreshold: 80,
         memoryThreshold: 85,
-        apiUrl: 'http://localhost:8000'
+        apiUrl: ''
       };
       this.saveSettings();
     }

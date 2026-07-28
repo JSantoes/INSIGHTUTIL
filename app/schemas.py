@@ -23,6 +23,11 @@ class HostCreate(BaseModel):
     gpu_modelo: Optional[str] = Field(None, max_length=100)
     mac_address: str = Field(..., max_length=17)
 
+class MacValidate(BaseModel):
+    """Schema para validação de host por MAC address (agentes v0.2+)."""
+    mac_address: str = Field(..., max_length=17)
+
+
 class HostResponse(HostCreate):
     id_host: int
     criado_em: datetime
@@ -31,10 +36,22 @@ class HostResponse(HostCreate):
 
     # Configuração crucial para o Pydantic entender os objetos do SQLAlchemy
     model_config = ConfigDict(from_attributes=True)
-    
+
+    @field_validator('ip', mode='before')
+    @classmethod
+    def coerce_ip_to_str(cls, value):
+        """
+        Converte IPv4Address (coluna INET do PostgreSQL) para string ANTES da
+        validação. Sem isso, o Pydantic rejeita o objeto IPv4Address no campo
+        `str`, gerando ResponseValidationError 500 no endpoint de hosts.
+        """
+        if isinstance(value, IPv4Address):
+            return str(value)
+        return value
+
     @field_serializer('ip')
     def serialize_ip(self, value):
-        """Converte IPv4Address para string"""
+        """Garante a saída em string no JSON final."""
         if isinstance(value, IPv4Address):
             return str(value)
         return value
