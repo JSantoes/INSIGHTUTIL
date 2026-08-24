@@ -15,7 +15,7 @@ async def listar_hosts(
     db: AsyncSession = Depends(get_db),
 ):
     return await crud_hosts.get_hosts(db, ativo, skip, limit)
-
+    
 @router.get("/{id_host}", response_model=schemas.HostResponse)
 async def obter_host(id_host: int, db: AsyncSession = Depends(get_db)):
     host = await crud_hosts.get_host_by_id(db, id_host)

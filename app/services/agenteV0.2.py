@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 # ==========================================
 # CONFIGURAÇÕES BASE
 # ==========================================
-URL_BASE = os.getenv("API_BASE_URL", "http://10.61.1.61:8000/api/v1")
+URL_BASE = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
 DIRETORIO_ATUAL = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_CONFIG = os.path.join(DIRETORIO_ATUAL, "agente_config.json")
 INTERVALO_SEGUNDOS = 2
