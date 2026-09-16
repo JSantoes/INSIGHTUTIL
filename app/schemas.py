@@ -23,6 +23,9 @@ class HostCreate(BaseModel):
     gpu_modelo: Optional[str] = Field(None, max_length=100)
     mac_address: str = Field(..., max_length=17)
 
+class MacValidate(BaseModel):
+    mac_address: str = Field(..., max_length=17)
+
 class HostResponse(HostCreate):
     id_host: int
     criado_em: datetime
@@ -50,10 +53,6 @@ class HostResponse(HostCreate):
             return str(value)
         return value
     
-class MacValidate(BaseModel):
-    """Schema para validação de host por MAC address (agentes v0.2+)."""
-    mac_address: str = Field(..., max_length=17)
-    
 class HostParcialResponse(BaseModel):
     id_host: int
     criado_em: datetime
@@ -78,6 +77,15 @@ class MetricaCreate(BaseModel):
     tipo_metrica: TipoMetricaEnum
     valor: float
     unidade: UnidadeEnum
+
+class MetricaBatchItem(BaseModel):
+    tipo_metrica: TipoMetricaEnum
+    valor: float
+    unidade: UnidadeEnum
+
+class MetricaBatch(BaseModel):
+    id_host: int = Field(..., gt=0)
+    metricas: list[MetricaBatchItem] = Field(..., min_length=1)
 
 class MetricaResponse(MetricaCreate):
     id_metrica: int

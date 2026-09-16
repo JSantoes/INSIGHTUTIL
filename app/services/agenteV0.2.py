@@ -23,6 +23,7 @@ import logging
 import platform
 import psutil
 import requests
+import websocket
 import cpuinfo 
 import os, psutil, uuid
 from getmac import get_mac_address
@@ -42,6 +43,9 @@ URL_BASE = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
 DIRETORIO_ATUAL = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_CONFIG = os.path.join(DIRETORIO_ATUAL, "agente_config.json")
 INTERVALO_SEGUNDOS = 2
+URL_WEBSOCKET = URL_BASE.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+URL_WEBSOCKET = f"{URL_WEBSOCKET.split('/api/v1', 1)[0]}/ws/agente"
+BACKOFF_MAXIMO_SEGUNDOS = 30
 
 # ==========================================
 # FUNÇÕES AUXILIARES
@@ -210,6 +214,22 @@ def auto_registrar():
         sys.exit(1)
  
  
+def conectar_websocket(id_host):
+    atraso = 1
+    while True:
+        try:
+            conexao = websocket.create_connection(
+                f"{URL_WEBSOCKET}?id_host={id_host}",
+                timeout=10,
+            )
+            logger.info(f"WebSocket conectado para o host {id_host}")
+            return conexao
+        except (websocket.WebSocketException, OSError) as e:
+            logger.warning(f"Falha ao conectar WebSocket: {e}. Nova tentativa em {atraso}s")
+            time.sleep(atraso)
+            atraso = min(atraso * 2, BACKOFF_MAXIMO_SEGUNDOS)
+
+
 def coletar_e_enviar(id_host):
     """
     Fase 2: Loop contínuo de envio de métricas
@@ -219,7 +239,7 @@ def coletar_e_enviar(id_host):
     """
     logger.info(f"Iniciando envio de métricas (a cada {INTERVALO_SEGUNDOS}s)...\n")
     
-    contador_erros = 0
+    conexao = None
     
     while True:
         try:
@@ -232,33 +252,44 @@ def coletar_e_enviar(id_host):
             # ========== PREPARA E ENVIA ==========
             metricas = [
                 {
-                    "id_host": id_host,
                     "tipo_metrica": "cpu_uso",
                     "valor": cpu_percentual,
                     "unidade": "percentual"
                 },
                 {
-                    "id_host": id_host,
                     "tipo_metrica": "ram_uso",
                     "valor": ram.percent,
                     "unidade": "percentual"
                 },
                 {
-                    "id_host": id_host,
                     "tipo_metrica": "disco_uso",
                     "valor": disco.percent,
                     "unidade": "percentual"
                 },
                 {
-                    "id_host": id_host,
                     "tipo_metrica": "processos_total",
                     "valor": total_processos,
                     "unidade": "quantidade"
                 },
             ]
-            
-            for metrica in metricas:
-                requests.post(f"{URL_BASE}/metricas/", json=metrica, timeout=3)
+
+            batch = {"id_host": id_host, "metricas": metricas}
+            while True:
+                if conexao is None:
+                    conexao = conectar_websocket(id_host)
+                try:
+                    conexao.send(json.dumps(batch))
+                    resposta = json.loads(conexao.recv())
+                    if resposta.get("status") != "sucesso":
+                        raise RuntimeError(resposta.get("mensagem", "Batch rejeitado"))
+                    break
+                except (websocket.WebSocketException, OSError, ValueError, RuntimeError) as e:
+                    logger.warning(f"Falha no envio do batch: {e}. Reconectando")
+                    try:
+                        conexao.close()
+                    except (websocket.WebSocketException, OSError):
+                        pass
+                    conexao = None
             
             logger.info(
                 f"📡 CPU: {cpu_percentual:5.1f}% | "
@@ -267,24 +298,9 @@ def coletar_e_enviar(id_host):
                 f"Processos: {total_processos:4d}"
             )
             
-            # Reset contador de erros
-            contador_erros = 0
-        
-        except requests.exceptions.ConnectionError:
-            contador_erros += 1
-            if contador_erros <= 3:
-                logger.warning(f"⚠️ Falha de conexão ({contador_erros}/3). API offline? Tentando novamente...")
-            else:
-                logger.error("❌ Muitas falhas de conexão. Abortando.")
-                sys.exit(1)
-        
         except Exception as e:
             logger.error(f"❌ Erro ao enviar métricas: {e}")
-            contador_erros += 1
-            if contador_erros > 5:
-                logger.error("❌ Muitos erros. Abortando.")
-                sys.exit(1)
-        
+
         time.sleep(INTERVALO_SEGUNDOS)
  
  

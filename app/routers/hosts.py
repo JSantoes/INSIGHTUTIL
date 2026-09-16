@@ -15,20 +15,25 @@ async def listar_hosts(
     db: AsyncSession = Depends(get_db),
 ):
     return await crud_hosts.get_hosts(db, ativo, skip, limit)
-    
+
+@router.get("/validar-mac")
+async def validar_mac(mac_address: str, db: AsyncSession = Depends(get_db)):
+    host = await crud_hosts.get_host_by_mac(db, mac_address)
+    if not host:
+        raise HTTPException(status_code=404, detail="Host não encontrado")
+    return {
+        "id_host": host.id_host,
+        "nome": host.nome,
+        "mac_address": host.mac_address,
+        "ativo": host.ativo,
+    }
+
 @router.get("/{id_host}", response_model=schemas.HostResponse)
 async def obter_host(id_host: int, db: AsyncSession = Depends(get_db)):
     host = await crud_hosts.get_host_by_id(db, id_host)
     if host is None:
         raise HTTPException(status_code=404, detail=f"Host {id_host} não encontrado")
     return host
-
-@router.get("/validar-mac")
-async def validar_mac(mac_address: schemas.MacValidate, db: AsyncSession = Depends(get_db)):
-    host = await crud_hosts.get_host_by_mac(db, mac_address)
-    if not host:
-        raise HTTPException(status_code=404, detail="Host não encontrado")
-    return {"id_host": host.id_host}
 
 @router.post("/registrar")
 async def registrar_host(host_data: schemas.HostCreate, db: AsyncSession = Depends(get_db)):
