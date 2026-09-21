@@ -1,16 +1,22 @@
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app import schemas
 from app.models.models import Host
 
-async def get_hosts(db: AsyncSession, ativo: bool | None = None, skip: int = 0, limit: int = 100):
-    query = select(Host).offset(skip).limit(limit)
+async def get_hosts(
+    db: AsyncSession,
+    ativo: bool | None = None,
+    skip: int = 0,
+    limit: int = 100,
+):
+    query = select(Host)
     if ativo is not None:
         query = query.where(Host.ativo == ativo)
-    query = query.order_by(Host.id_host.asc())
+    query = query.order_by(Host.id_host.asc()).offset(skip).limit(limit)
     resultado = await db.execute(query)
     return resultado.scalars().all()
+
 
 async def get_host_by_id(db: AsyncSession, id_host: int) -> Host | None:
     query = select(Host).where(Host.id_host == id_host)

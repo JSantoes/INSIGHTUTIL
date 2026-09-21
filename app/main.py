@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 load_dotenv()
 
 from app.services.database import check_db_connection, engine
-from app.routers import hosts, metricas
+from app.routers import hosts, metricas, websocket
 from app.services.Auth.auth_router import router as auth_router
 
 logger = logging.getLogger(__name__)
@@ -62,3 +62,4 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(metricas.router)
 app.include_router(hosts.router)
+app.include_router(websocket.router)

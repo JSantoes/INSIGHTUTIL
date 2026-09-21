@@ -21,7 +21,7 @@ async def salvar_metrica_db(metrica_data: schemas.MetricaCreate):
                 tipo_metrica=metrica_data.tipo_metrica,
                 valor=metrica_data.valor,
                 unidade=metrica_data.unidade,
-                data_coleta=datetime.now()
+                data_coleta=datetime.now(timezone.utc)
             )
             db.add(nova_metrica)
             await db.commit()
