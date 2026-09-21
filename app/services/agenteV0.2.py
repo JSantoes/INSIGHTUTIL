@@ -25,8 +25,6 @@ import psutil
 import requests
 import websocket
 import cpuinfo 
-import os, psutil, uuid
-from getmac import get_mac_address
 # ==========================================
 # CONFIGURAÇÃO DE LOGS
 # ==========================================

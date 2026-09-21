@@ -42,7 +42,5 @@ async def receber_metricas(websocket: WebSocket):
                 "id_host": host_id,
                 "quantidade": quantidade,
             })
-    except WebSocketDisconnect:
-        manager.disconnect(host_id)
     finally:
         manager.disconnect(host_id)

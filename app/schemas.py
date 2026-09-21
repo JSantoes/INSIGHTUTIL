@@ -78,14 +78,14 @@ class MetricaCreate(BaseModel):
     valor: float
     unidade: UnidadeEnum
 
-class MetricaBatchItem(BaseModel):
+class MetricaItemBatch(BaseModel):
     tipo_metrica: TipoMetricaEnum
     valor: float
     unidade: UnidadeEnum
 
 class MetricaBatch(BaseModel):
     id_host: int = Field(..., gt=0)
-    metricas: list[MetricaBatchItem] = Field(..., min_length=1)
+    metricas: list[MetricaItemBatch] = Field(..., min_length=1)
 
 class MetricaResponse(MetricaCreate):
     id_metrica: int
