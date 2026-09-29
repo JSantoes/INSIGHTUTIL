@@ -23,12 +23,12 @@ if (-not (Test-Path "venv\Scripts\Activate.ps1")) {
 Write-Host "Ativando ambiente virtual..." -ForegroundColor Green
 & "venv\Scripts\Activate.ps1"
 
-# Verificar dependências
+# Sincronizar dependências (idempotente: pula o que já está instalado)
 Write-Host "Verificando dependências..." -ForegroundColor Green
-$packages = pip list
-if (-not ($packages -match "fastapi")) {
-    Write-Host "Instalando dependências..." -ForegroundColor Yellow
-    pip install -r requirements.txt
+pip install -r requirements.txt --quiet
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "ERRO: Falha ao instalar dependências" -ForegroundColor Red
+    exit 1
 }
 
 Write-Host ""
