@@ -10,6 +10,28 @@ from app.models.enums import (
     AlertaStatusEnum,
 )
 # ==========================================
+# SCHEMAS PARA SETORES
+# ==========================================
+class SetorCreate(BaseModel):
+    nome: str = Field(..., min_length=1, max_length=100)
+    descricao: Optional[str] = Field(None, max_length=255)
+
+class SetorUpdate(BaseModel):
+    nome: Optional[str] = Field(None, min_length=1, max_length=100)
+    descricao: Optional[str] = Field(None, max_length=255)
+    ativo: Optional[bool] = None
+
+class SetorResponse(SetorCreate):
+    id_setor: int
+    ativo: bool
+    criado_em: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class HostSetorUpdate(BaseModel):
+    id_setor: Optional[int] = None
+
+# ==========================================
 # SCHEMAS PARA HOSTS
 # ==========================================
 class HostCreate(BaseModel):
@@ -28,6 +50,7 @@ class MacValidate(BaseModel):
 
 class HostResponse(HostCreate):
     id_host: int
+    id_setor: Optional[int] = None
     criado_em: datetime
     ativo: bool
     mac_address: Optional[str]
@@ -92,6 +115,12 @@ class MetricaResponse(MetricaCreate):
     data_coleta: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class MetricaSetorBucket(BaseModel):
+    bucket: datetime
+    tipo_metrica: TipoMetricaEnum
+    media: float
+    maximo: float
 
 # ==========================================
 # 3. SCHEMAS: ALERTAS

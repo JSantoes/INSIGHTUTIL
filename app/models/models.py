@@ -79,10 +79,23 @@ class Usuario(Base):
         return f"<Usuario id={self.id_user} email={self.email!r}>"
 
 
+class Setor(Base):
+    __tablename__ = "setores"
+
+    id_setor  = Column(Integer, primary_key=True, autoincrement=True)
+    nome      = Column(String(100), nullable=False, unique=True)
+    descricao = Column(String(255), nullable=True)
+    ativo     = Column(Boolean, nullable=False, server_default=text("true"))
+    criado_em = Column(DateTime, nullable=False, server_default=text("now()"))
+
+    hosts = relationship("Host", back_populates="setor")
+
+
 class Host(Base):
     __tablename__ = "hosts"
 
     id_host                = Column(Integer, primary_key=True, autoincrement=True)
+    id_setor               = Column(Integer, ForeignKey("setores.id_setor", ondelete="SET NULL"), nullable=True)
     nome                   = Column(String(100), nullable=False)
     ip                     = Column(INET,        nullable=False)
     sistema_operacional    = Column(String(100), nullable=False)
@@ -97,6 +110,7 @@ class Host(Base):
     ativo                  = Column(Boolean,     nullable=False,
                                     server_default=text("true"))
 
+    setor            = relationship("Setor",         back_populates="hosts")
     metricas         = relationship("Metrica",       back_populates="host",
                                     cascade="all, delete-orphan")
     alertas          = relationship("Alerta",        back_populates="host",
