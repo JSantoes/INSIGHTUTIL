@@ -63,6 +63,8 @@ Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Mo
 - ✅ Contagem de processos
 - ✅ Auto-refresh configurável (3 segundos padrão)
 - ✅ Indicadores visuais por status (verde/amarelo/vermelho)
+- ✅ Gerenciamento de Setores (agrupamento de hosts 1:N)
+- ✅ Filtro de hosts por setor e métricas agregadas por setor via TimescaleDB
 
 ### 2. ✅ Relatórios
 - ✅ Lista de relatórios
@@ -84,6 +86,7 @@ Implementação completa do sistema InsightUtil seguindo a arquitetura **MVC (Mo
 - ✅ Configurar URL da API
 - ✅ Salvar configurações no localStorage
 - ✅ Restaurar configurações padrão
+- ✅ Gerenciamento CRUD de Setores (ativar/desativar, editar)
 
 ### 5. ✅ Interface
 - ✅ Design moderno e responsivo

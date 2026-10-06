@@ -52,11 +52,20 @@ uvicorn app.main:app --reload --port 8000
 Observação: `app.main` checa a conexão com o banco no `lifespan` e aborta o startup se o DB estiver inacessível.
 
 ## Rotas principais (resumo)
+- Setores
+  - `GET /api/v1/setores/` — lista todos os setores (filtro `ativo` via query params opcional)
+  - `GET /api/v1/setores/{id_setor}` — retorna um setor
+  - `POST /api/v1/setores/` — cria um setor
+  - `PUT /api/v1/setores/{id_setor}` — atualiza um setor (desativar é bloqueado se houver hosts ativos vinculados)
+
 - Hosts
+  - `GET /api/v1/hosts/` — lista hosts (query `id_setor` opcional)
+  - `PATCH /api/v1/hosts/{id_host}/setor` — vincula um host a um setor (id_setor=null remove o vínculo)
   - `POST /api/v1/hosts/registrar` — registra host se não existir (retorna `id_host` existente/novo)
   - `POST /api/v1/hosts/` — cria host e retorna `HostResponse`
 
 - Métricas
+  - `GET /api/v1/metricas/setor/{id_setor}` — lista métricas agregadas do setor via TimescaleDB `time_bucket`
   - `POST /api/v1/metricas/` — enfileira métrica para gravação assíncrona (worker grava no DB)
   - `GET /api/v1/metricas/` — lista métricas (paginado)
   - `GET /api/v1/metricas/host/{id_host}` — lista métricas por host (paginado)
