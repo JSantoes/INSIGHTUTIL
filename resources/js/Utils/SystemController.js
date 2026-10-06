@@ -139,6 +139,71 @@ class SystemController {
     }
     return maisRecente;
   }
+
+  // =============================================================
+  // SETORES
+  // =============================================================
+
+  async getSetores() {
+    try {
+      return await this._get('/api/v1/setores/');
+    } catch (error) {
+      console.error('Erro ao buscar setores:', error);
+      return [];
+    }
+  }
+
+  async criarSetor(dados) {
+    const url = `${this.getApiUrl()}/api/v1/setores/`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async atualizarSetor(idSetor, dados) {
+    const url = `${this.getApiUrl()}/api/v1/setores/${idSetor}`;
+    const resp = await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async atribuirSetor(idHost, idSetor) {
+    const url = `${this.getApiUrl()}/api/v1/hosts/${idHost}/setor`;
+    const resp = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id_setor: idSetor })
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async getMetricasSetor(idSetor, desde, bucket = '5 minutes') {
+    try {
+      const url = `/api/v1/metricas/setor/${idSetor}?desde=${encodeURIComponent(desde)}&bucket=${encodeURIComponent(bucket)}`;
+      return await this._get(url);
+    } catch (error) {
+      console.error(`Erro ao buscar métricas do setor ${idSetor}:`, error);
+      return [];
+    }
+  }
 }
 
-export default SystemController;
+export default SystemController;

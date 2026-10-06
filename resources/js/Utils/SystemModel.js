@@ -84,6 +84,25 @@ class SystemModel {
       offline: this.hosts.filter(h => h.status === 'offline').length,
     };
   }
+
+  // ====== Setores ======
+  getHostsBySetor(idSetor) {
+    if (idSetor === null) {
+      return this.hosts.filter(h => h.id_setor === null || h.id_setor === undefined);
+    }
+    return this.hosts.filter(h => h.id_setor === idSetor);
+  }
+
+  getSetoresResumo(setores) {
+    return setores.map(setor => {
+      const hostsSetor = this.getHostsBySetor(setor.id_setor);
+      return {
+        ...setor,
+        totalHosts: hostsSetor.length,
+        hostsOnline: hostsSetor.filter(h => h.status === 'online').length
+      };
+    });
+  }
 }
 
 export default SystemModel;
