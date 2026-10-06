@@ -7,12 +7,15 @@ from app.models.models import Host
 async def get_hosts(
     db: AsyncSession,
     ativo: bool | None = None,
+    id_setor: int | None = None,
     skip: int = 0,
     limit: int = 100,
 ):
     query = select(Host)
     if ativo is not None:
         query = query.where(Host.ativo == ativo)
+    if id_setor is not None:
+        query = query.where(Host.id_setor == id_setor)
     query = query.order_by(Host.id_host.asc()).offset(skip).limit(limit)
     resultado = await db.execute(query)
     return resultado.scalars().all()
@@ -36,3 +39,9 @@ async def create_host(db: AsyncSession, host_data: schemas.HostCreate) -> Host:
     await db.commit()
     await db.refresh(novo_host)
     return novo_host
+
+async def atribuir_setor(db: AsyncSession, host: Host, id_setor: int | None):
+    host.id_setor = id_setor
+    await db.flush()
+    await db.refresh(host)
+    return host

@@ -1,8 +1,10 @@
-from sqlalchemy import desc, select
+from datetime import datetime
+from sqlalchemy import desc, select, func, cast, literal
+from sqlalchemy.types import Interval
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
-from app.models.models import Metrica
+from app.models.models import Metrica, Host
 
 
 async def create_metricas_batch(db: AsyncSession, batch: schemas.MetricaBatch) -> int:
@@ -46,3 +48,19 @@ async def get_ultimas_por_host(db: AsyncSession, id_host: int, amostra: int = 20
     )
     resultado = await db.execute(query)
     return resultado.scalars().all()
+
+async def get_metricas_por_setor(db: AsyncSession, id_setor: int, desde: datetime, bucket: str = "5 minutes"):
+    query = (
+        select(
+            func.time_bucket(cast(literal(bucket), Interval), Metrica.data_coleta).label("bucket"),
+            Metrica.tipo_metrica,
+            func.avg(Metrica.valor).label("media"),
+            func.max(Metrica.valor).label("maximo")
+        )
+        .join(Host, Host.id_host == Metrica.id_host)
+        .where(Host.id_setor == id_setor, Metrica.data_coleta >= desde)
+        .group_by("bucket", Metrica.tipo_metrica)
+        .order_by("bucket")
+    )
+    resultado = await db.execute(query)
+    return resultado.all()
