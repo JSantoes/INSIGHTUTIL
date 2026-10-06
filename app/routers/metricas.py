@@ -8,10 +8,27 @@ from app.services.database import get_db
 router = APIRouter(prefix="/api/v1/metricas", tags=["Métricas"])
 
 
+from datetime import datetime
+from typing import Literal
+
 @router.post("/")
 async def registrar_metrica(metrica: schemas.MetricaCreate, background_tasks: BackgroundTasks):
     background_tasks.add_task(tasks.salvar_metrica_db, metrica)
     return {"status": "sucesso", "mensagem": "Métrica enfileirada para gravação segura."}
+
+@router.get("/setor/{id_setor}", response_model=list[schemas.MetricaSetorBucket])
+async def listar_metricas_por_setor(
+    id_setor: int,
+    desde: datetime,
+    bucket: Literal["1 minute", "5 minutes", "15 minutes", "1 hour"] = "5 minutes",
+    db: AsyncSession = Depends(get_db),
+):
+    from app.crud.setores import get_setor_by_id
+    setor = await get_setor_by_id(db, id_setor)
+    if not setor:
+        raise HTTPException(status_code=404, detail="Setor não encontrado")
+    
+    return await crud_metricas.get_metricas_por_setor(db, id_setor, desde, bucket)
 
 
 @router.get("/", response_model=list[schemas.MetricaResponse])

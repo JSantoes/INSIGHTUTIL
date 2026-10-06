@@ -10,11 +10,28 @@ router = APIRouter(prefix="/api/v1/hosts", tags=["Hosts"])
 @router.get("/", response_model=list[schemas.HostResponse])
 async def listar_hosts(
     ativo: bool | None = Query(None),
+    id_setor: int | None = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
 ):
-    return await crud_hosts.get_hosts(db, ativo, skip, limit)
+    return await crud_hosts.get_hosts(db, ativo, id_setor, skip, limit)
+
+@router.patch("/{id_host}/setor", response_model=schemas.HostResponse)
+async def atualizar_setor_host(id_host: int, dados: schemas.HostSetorUpdate, db: AsyncSession = Depends(get_db)):
+    host = await crud_hosts.get_host_by_id(db, id_host)
+    if not host:
+        raise HTTPException(status_code=404, detail="Host não encontrado")
+    
+    if dados.id_setor is not None:
+        from app.crud.setores import get_setor_by_id
+        setor = await get_setor_by_id(db, dados.id_setor)
+        if not setor:
+            raise HTTPException(status_code=404, detail="Setor não encontrado")
+        if not setor.ativo:
+            raise HTTPException(status_code=422, detail="Não é possível associar host a um setor inativo")
+            
+    return await crud_hosts.atribuir_setor(db, host, dados.id_setor)
 
 @router.get("/validar-mac")
 async def validar_mac(mac_address: str, db: AsyncSession = Depends(get_db)):

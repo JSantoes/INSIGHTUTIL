@@ -16,6 +16,7 @@ load_dotenv()
 from app.services.database import check_db_connection, engine
 from app.routers import hosts, metricas, websocket
 from app.services.Auth.auth_router import router as auth_router
+from app.routers import setores
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -62,4 +63,5 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(metricas.router)
 app.include_router(hosts.router)
+app.include_router(setores.router)
 app.include_router(websocket.router)
