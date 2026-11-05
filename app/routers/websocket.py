@@ -2,6 +2,8 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from app import schemas
+from app.core.security import hash_agent_key
+from app.crud import agent_keys as crud_agent_keys
 from app.crud import metricas as crud_metricas
 from app.services.database import AsyncSessionLocal
 from app.services.websocket_manager import manager
@@ -19,6 +21,33 @@ async def receber_metricas(websocket: WebSocket):
     host_id = int(id_host)
     await manager.connect(host_id, websocket)
     try:
+        try:
+            primeiro_frame = await websocket.receive_json()
+        except ValueError:
+            await websocket.send_json({"status": "erro", "mensagem": "Frame de autenticação inválido"})
+            await websocket.close(code=1008, reason="Frame de autenticação inválido")
+            return
+
+        raw_key = None
+        if isinstance(primeiro_frame, dict) and isinstance(primeiro_frame.get("auth"), dict):
+            raw_key = primeiro_frame["auth"].get("x_agent_key")
+
+        if not raw_key or not isinstance(raw_key, str):
+            await websocket.send_json({"status": "erro", "mensagem": "x_agent_key ausente"})
+            await websocket.close(code=1008, reason="x_agent_key ausente")
+            return
+
+        key_hash = hash_agent_key(raw_key)
+        async with AsyncSessionLocal() as db:
+            agent_key = await crud_agent_keys.get_agent_key(db, key_hash)
+
+        if not agent_key or agent_key.id_host != host_id:
+            await websocket.send_json({"status": "erro", "mensagem": "x_agent_key inválida"})
+            await websocket.close(code=1008, reason="x_agent_key inválida")
+            return
+
+        await websocket.send_json({"status": "autenticado"})
+
         while True:
             try:
                 batch = schemas.MetricaBatch.model_validate(await websocket.receive_json())
@@ -42,5 +71,7 @@ async def receber_metricas(websocket: WebSocket):
                 "id_host": host_id,
                 "quantidade": quantidade,
             })
+    except WebSocketDisconnect:
+        pass
     finally:
         manager.disconnect(host_id)

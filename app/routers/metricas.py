@@ -2,7 +2,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas, tasks
+from app.core.dependencies import get_current_user, require_agent_key
 from app.crud import metricas as crud_metricas
+from app.models.models import AgentKey, Usuario
 from app.services.database import get_db
 
 router = APIRouter(prefix="/api/v1/metricas", tags=["Métricas"])
@@ -12,7 +14,11 @@ from datetime import datetime
 from typing import Literal
 
 @router.post("/")
-async def registrar_metrica(metrica: schemas.MetricaCreate, background_tasks: BackgroundTasks):
+async def registrar_metrica(
+    metrica: schemas.MetricaCreate,
+    background_tasks: BackgroundTasks,
+    agent_key: AgentKey = Depends(require_agent_key),
+):
     background_tasks.add_task(tasks.salvar_metrica_db, metrica)
     return {"status": "sucesso", "mensagem": "Métrica enfileirada para gravação segura."}
 
@@ -22,6 +28,7 @@ async def listar_metricas_por_setor(
     desde: datetime,
     bucket: Literal["1 minute", "5 minutes", "15 minutes", "1 hour"] = "5 minutes",
     db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
 ):
     from app.crud.setores import get_setor_by_id
     setor = await get_setor_by_id(db, id_setor)
@@ -36,6 +43,7 @@ async def listar_metricas(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
 ):
     return await crud_metricas.get_metricas(db, skip, limit)
 
@@ -46,11 +54,16 @@ async def listar_metricas_por_host(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
 ):
     return await crud_metricas.get_metricas_by_host(db, id_host, skip, limit)
 
 @router.get("/ultimas/{id_host}")
-async def ultimas_metricas_por_host(id_host: int, db: AsyncSession = Depends(get_db)):
+async def ultimas_metricas_por_host(
+    id_host: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(get_current_user),
+):
     metricas = await crud_metricas.get_ultimas_por_host(db, id_host)
 
     if not metricas:

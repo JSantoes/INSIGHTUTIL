@@ -67,6 +67,8 @@ class Usuario(Base):
     email      = Column(String(120), nullable=False, unique=True)
     senha_hash = Column(String(255), nullable=False)
     papel      = Column(String(30),  nullable=False)
+    ativo      = Column(Boolean,     nullable=False, server_default=text("true"))
+    criado_em  = Column(DateTime,    nullable=False, server_default=text("now()"))
 
     monitora          = relationship("Monitora",       back_populates="usuario",
                                      cascade="all, delete-orphan")
@@ -116,6 +118,8 @@ class Host(Base):
     alertas          = relationship("Alerta",        back_populates="host",
                                     cascade="all, delete-orphan")
     monitora         = relationship("Monitora",      back_populates="host",
+                                    cascade="all, delete-orphan")
+    agent_keys       = relationship("AgentKey",      back_populates="host",
                                     cascade="all, delete-orphan")
 
     def __repr__(self):
@@ -248,3 +252,21 @@ class RefreshToken(Base):
 
     def __repr__(self):
         return f"<RefreshToken id={self.id} user={self.id_user} revogado={self.revogado}>"
+
+
+class AgentKey(Base):
+    __tablename__ = "agent_keys"
+
+    id        = Column(Integer,    primary_key=True, autoincrement=True)
+    id_host   = Column(Integer,
+                       ForeignKey("hosts.id_host", ondelete="CASCADE"),
+                       nullable=False)
+    key_hash  = Column(String(64), nullable=False, unique=True)
+    criado_em = Column(DateTime,   nullable=False, server_default=text("now()"))
+    revogada  = Column(Boolean,    nullable=False, server_default=text("false"))
+
+    host = relationship("Host", back_populates="agent_keys")
+
+    def __repr__(self):
+        return f"<AgentKey id={self.id} host={self.id_host} revogada={self.revogada}>"
+

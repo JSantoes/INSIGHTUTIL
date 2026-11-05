@@ -1,5 +1,6 @@
 {
-  "id_host": 19,
+  "id_host": 1,
   "mac_address": "2C-7B-A0-C1-99-68",
-  "interface": "Wi-Fi"
+  "interface": "Wi-Fi",
+  "api_key": "6cc2f867f333a3af3cef20433805de5596737d03976c9544a7ceb442de578097"
 }

@@ -183,10 +183,28 @@ class RefreshRequest(BaseModel):
 
 
 class UsuarioOut(BaseModel):
-    """Schema para saída de dados do usuário autenticado."""
     id_user: int
     nome: str
     email: str
     papel: str
+    ativo: bool
+    criado_em: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AgentKeyCreate(BaseModel):
+    id_host: int
+
+
+class AgentKeyOut(BaseModel):
+    id: int
+    id_host: int
+    criado_em: datetime
+    revogada: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AgentKeyCreated(AgentKeyOut):
+    api_key: str

@@ -22,6 +22,10 @@ export default defineConfig(({ mode }) => {
         '/api': {
           target: `http://${backendHost}:${env.API_PORT}`,
           changeOrigin: true
+        },
+        '/auth': {
+          target: `http://${backendHost}:${env.API_PORT}`,
+          changeOrigin: true
         }
       }
     }

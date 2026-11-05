@@ -8,6 +8,8 @@
 // Em dev, o proxy do Vite encaminha /api -> http://localhost:8000.
 // Em prod, um reverse proxy (nginx) faz o mesmo.
 // Se o usuário definir uma URL absoluta nas Settings, ela tem precedência.
+import auth from './auth';
+
 const DEFAULT_API_URL = '';
 
 class SystemController {
@@ -34,7 +36,7 @@ class SystemController {
   // Helper de fetch com timeout implícito do navegador + tratamento único
   async _get(path) {
     const url = `${this.getApiUrl()}${path}`;
-    const resp = await fetch(url);
+    const resp = await auth.apiFetch(url);
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status} em ${path}`);
     }
@@ -155,7 +157,7 @@ class SystemController {
 
   async criarSetor(dados) {
     const url = `${this.getApiUrl()}/api/v1/setores/`;
-    const resp = await fetch(url, {
+    const resp = await auth.apiFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(dados)
@@ -169,7 +171,7 @@ class SystemController {
 
   async atualizarSetor(idSetor, dados) {
     const url = `${this.getApiUrl()}/api/v1/setores/${idSetor}`;
-    const resp = await fetch(url, {
+    const resp = await auth.apiFetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(dados)
@@ -183,7 +185,7 @@ class SystemController {
 
   async atribuirSetor(idHost, idSetor) {
     const url = `${this.getApiUrl()}/api/v1/hosts/${idHost}/setor`;
-    const resp = await fetch(url, {
+    const resp = await auth.apiFetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id_setor: idSetor })
