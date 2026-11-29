@@ -1,5 +1,10 @@
 # Script de Inicialização - InsightUtil Backend
-# Executa o servidor FastAPI
+# Executa o servidor FastAPI e o agente local
+
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+$env:PYTHONIOENCODING = "utf-8"
 
 Write-Host "==================================" -ForegroundColor Cyan
 Write-Host "  InsightUtil - Backend Server   " -ForegroundColor Cyan
@@ -12,19 +17,29 @@ if (-not (Test-Path "app\main.py")) {
     exit 1
 }
 
-# Verificar se o ambiente virtual existe
-if (-not (Test-Path "venv\Scripts\Activate.ps1")) {
-    Write-Host "AVISO: Ambiente virtual não encontrado" -ForegroundColor Yellow
-    Write-Host "Criando ambiente virtual..." -ForegroundColor Yellow
+# Localizar ou criar ambiente virtual (suporta venv e .venv)
+$venvDir = $null
+if (Test-Path "venv\Scripts\Activate.ps1") {
+    $venvDir = "venv"
+} elseif (Test-Path ".venv\Scripts\Activate.ps1") {
+    $venvDir = ".venv"
+} else {
+    Write-Host "AVISO: Ambiente virtual não encontrado." -ForegroundColor Yellow
+    Write-Host "Criando ambiente virtual em 'venv'..." -ForegroundColor Yellow
     python -m venv venv
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERRO: Falha ao criar o ambiente virtual." -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+    $venvDir = "venv"
 }
 
 # Ativar ambiente virtual
-Write-Host "Ativando ambiente virtual..." -ForegroundColor Green
-& "venv\Scripts\Activate.ps1"
+Write-Host "Ativando ambiente virtual ($venvDir)..." -ForegroundColor Green
+& "$venvDir\Scripts\Activate.ps1"
 
 $projectRoot = (Get-Location).Path
-$pythonPath = Join-Path $projectRoot "venv\Scripts\python.exe"
+$pythonPath = Join-Path $projectRoot "$venvDir\Scripts\python.exe"
 
 # Verificar dependências
 Write-Host "Verificando dependências..." -ForegroundColor Green
@@ -36,9 +51,9 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $agentPath = Join-Path $projectRoot "app\services\agenteV0.2.py"
-$agentCommand = "& '$pythonPath' '$agentPath'"
+$agentCommand = "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; `$OutputEncoding = [System.Text.Encoding]::UTF8; `$env:PYTHONIOENCODING = 'utf-8'; & '$pythonPath' '$agentPath'"
 
-Write-Host "Iniciando agente em uma nova janela..." -ForegroundColor Green
+Write-Host "Iniciando agente em uma nova janela (aguardará a API ficar pronta)..." -ForegroundColor Green
 Start-Process -FilePath "powershell.exe" `
     -ArgumentList @("-NoExit", "-ExecutionPolicy", "Bypass", "-Command", $agentCommand) `
     -WorkingDirectory $projectRoot

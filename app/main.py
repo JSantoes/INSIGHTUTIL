@@ -24,9 +24,9 @@ logger = logging.getLogger(__name__)
 _ENV = os.getenv("ENV", "development")
 
 if _ENV == "production":
-    _raw_origins = os.getenv("ALLOWED_ORIGINS_PROD", "")
+    _raw_origins = os.getenv("ALLOWED_ORIGINS_PROD") or os.getenv("ALLOWED_ORIGINS", "")
 else:
-    _raw_origins = os.getenv("ALLOWED_ORIGINS_DEV", "http://localhost:3000")
+    _raw_origins = os.getenv("ALLOWED_ORIGINS_DEV") or os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
 
 ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 

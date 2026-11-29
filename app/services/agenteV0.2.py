@@ -22,6 +22,7 @@ import socket
 import logging
 import platform
 from pathlib import Path
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 import psutil
 import requests
@@ -87,13 +88,17 @@ def obter_mac_ativo_filtrado():
     io_counters = psutil.net_io_counters(pernic=True)
     if_addrs = psutil.net_if_addrs()
     
-    # Termos comuns em nomes de interfaces virtuais para ignorar
+    # Termos comuns em nomes de interfaces virtuais e VPNs para ignorar
     termos_ignorar = [
-        'virtualbox', 'vbox', 'vmware', 'vmnet',  # VMs
-        'loopback', 'lo',                          # Loopback
-        'veth', 'docker', 'br-',                   # Docker
-        'virbr', 'qemu', 'vnet',                   # KVM
-        'tap', 'tun', 'teredo'                     # Tunnels
+        'virtualbox', 'vbox', 'vmware', 'vmnet',    # VMs
+        'loopback', 'lo',                            # Loopback
+        'veth', 'docker', 'br-',                     # Docker
+        'virbr', 'qemu', 'vnet',                     # KVM
+        'tap', 'tun', 'teredo', 'isatap',            # Tunnels
+        'radmin', 'vpn', 'hamachi', 'zerotier',      # VPNs
+        'tailscale', 'wireguard', 'openvpn', 'nordlynx',
+        'wsl', 'hyper-v', 'vethernet', 'virtual',    # Hyper-V / WSL / Virtuais
+        'bluetooth', 'npcap', 'pseudo',              # Outras não-físicas
     ]
  
     for interface, addrs in if_addrs.items():
@@ -144,16 +149,50 @@ def obter_ip_local():
     return ip
  
  
+def aguardar_backend(timeout_total=30, intervalo=1.5):
+    """
+    Aguarda o servidor FastAPI aceitar conexões TCP antes do auto-registro,
+    evitando falhas WinError 10061 quando iniciado em paralelo pelo start-backend.ps1.
+    """
+    parsed = urlparse(URL_RAIZ)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    inicio = time.monotonic()
+    tentativa = 0
+
+    while (time.monotonic() - inicio) < timeout_total:
+        tentativa += 1
+        try:
+            with socket.create_connection((host, port), timeout=1.5):
+                if tentativa > 1:
+                    logger.info(f"✓ Servidor FastAPI disponível em {host}:{port}.")
+                # Pequena pausa para garantir conclusão do lifespan da aplicação
+                time.sleep(0.5)
+                return True
+        except OSError:
+            if tentativa == 1:
+                logger.info(f"Aguardando servidor FastAPI iniciar em {host}:{port}...")
+            time.sleep(intervalo)
+
+    logger.warning(
+        f"⚠️ Timeout ({timeout_total}s) aguardando {host}:{port}. "
+        "Tentando prosseguir mesmo assim..."
+    )
+    return False
+
+
 def auto_registrar():
     """
     Fase 1: Auto-Discovery e Registro do Host na API
     
     Fluxo:
-    1. Coleta MAC address real (ativo, com tráfego)
-    2. Tenta validar no banco (endpoint /hosts/validar-mac)
-    3. Se não existe, registra como novo host
-    4. Salva arquivo JSON como cache (opcional, recuperável)
+    1. Aguarda o servidor FastAPI ficar acessível
+    2. Coleta MAC address real (ativo, físico, com tráfego)
+    3. Tenta validar no banco (endpoint /hosts/validar-mac)
+    4. Se não existe, registra como novo host
+    5. Salva arquivo JSON como cache (opcional, recuperável)
     """
+    aguardar_backend()
     interface_name, mac_real = obter_mac_ativo_filtrado()
     
     if not mac_real:
@@ -188,10 +227,15 @@ def auto_registrar():
                     }, f, indent=2)
                 return id_host
             elif resp.status_code == 401:
-                logger.warning("Chave local rejeitada (401). Solicitando nova credencial.")
+                logger.warning("Chave local rejeitada (401). Solicitando nova credencial via bootstrap...")
                 api_key = ""
         except Exception as e:
             logger.warning(f"Erro ao validar com chave existente: {e}")
+
+    if not BOOTSTRAP_KEY:
+        logger.error("❌ CRÍTICO: Variável AGENT_BOOTSTRAP_KEY não configurada no arquivo .env!")
+        logger.error("   Adicione AGENT_BOOTSTRAP_KEY=<chave-secreta> ao .env e reinicie o backend.")
+        sys.exit(1)
 
     try:
         logger.info("Validando host no banco com chave bootstrap...")
@@ -201,20 +245,23 @@ def auto_registrar():
             headers=headers_bootstrap,
             timeout=5
         )
+        if resp.status_code == 401:
+            logger.error("❌ Chave bootstrap rejeitada pelo servidor (401 Unauthorized).")
+            logger.error("   Verifique se AGENT_BOOTSTRAP_KEY no .env corresponde à carregada pelo backend.")
+            sys.exit(1)
         if resp.status_code == 200:
             host_data = resp.json()
             id_host = host_data["id_host"]
             logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
 
-            if BOOTSTRAP_KEY:
-                resp_key = requests.post(
-                    f"{URL_RAIZ}/auth/agent-key",
-                    json={"id_host": id_host},
-                    headers=headers_bootstrap,
-                    timeout=5,
-                )
-                resp_key.raise_for_status()
-                api_key = resp_key.json()["api_key"]
+            resp_key = requests.post(
+                f"{URL_RAIZ}/auth/agent-key",
+                json={"id_host": id_host},
+                headers=headers_bootstrap,
+                timeout=5,
+            )
+            resp_key.raise_for_status()
+            api_key = resp_key.json()["api_key"]
 
             with open(ARQUIVO_CONFIG, "w") as f:
                 json.dump({

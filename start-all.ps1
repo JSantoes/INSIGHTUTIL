@@ -1,5 +1,9 @@
 # Script de Inicialização Completa - InsightUtil
-# Inicia Backend e Frontend em paralelo
+# Inicia Backend (com Agente) e Frontend em janelas separadas
+
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host "  InsightUtil - Inicialização Completa   " -ForegroundColor Cyan
@@ -12,17 +16,14 @@ if (-not (Test-Path "app\main.py") -or -not (Test-Path "package.json")) {
     exit 1
 }
 
-Write-Host "Este script irá iniciar o Backend e o Frontend em janelas separadas." -ForegroundColor Yellow
+Write-Host "Iniciando o Backend (FastAPI + Agente) e o Frontend (Vite) em janelas separadas..." -ForegroundColor Yellow
 Write-Host ""
-Write-Host "Pressione qualquer tecla para continuar..." -ForegroundColor Yellow
-$null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
 
 # Iniciar Backend em nova janela
-Write-Host ""
 Write-Host "Iniciando Backend..." -ForegroundColor Green
 Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-File", "start-backend.ps1"
 
-# Aguardar 3 segundos
+# Aguardar inicialização do backend
 Write-Host "Aguardando backend iniciar..." -ForegroundColor Yellow
 Start-Sleep -Seconds 3
 
@@ -31,16 +32,13 @@ Write-Host "Iniciando Frontend..." -ForegroundColor Green
 Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-File", "start-frontend.ps1"
 
 Write-Host ""
-Write-Host "==================================" -ForegroundColor Green
-Write-Host "  Aplicação Iniciada com Sucesso! " -ForegroundColor Green
-Write-Host "==================================" -ForegroundColor Green
+Write-Host "==========================================" -ForegroundColor Green
+Write-Host "  Aplicação Iniciada com Sucesso!        " -ForegroundColor Green
+Write-Host "==========================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "Backend:  http://localhost:8000" -ForegroundColor Cyan
+Write-Host "Docs API: http://localhost:8000/docs" -ForegroundColor Cyan
 Write-Host "Frontend: http://localhost:3000" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "Acesse http://localhost:3000 no seu navegador" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "Para parar os servidores, feche as janelas do PowerShell" -ForegroundColor Yellow
-Write-Host ""
-Write-Host "Pressione qualquer tecla para fechar esta janela..." -ForegroundColor Yellow
-$null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+Write-Host "Acesse http://localhost:3000 no seu navegador." -ForegroundColor Yellow
+Write-Host "Para parar os servidores, feche as janelas do PowerShell." -ForegroundColor Yellow

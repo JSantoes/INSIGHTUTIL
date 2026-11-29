@@ -281,4 +281,4 @@ class TopologiaEdge(BaseModel):
 class TopologiaResponse(BaseModel):
     resumo: TopologiaResumo
     nodes: list[TopologiaNode]
-    edges: list[TopologiaEdge]
+    edges: list[TopologiaEdge]

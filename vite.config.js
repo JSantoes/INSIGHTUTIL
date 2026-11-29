@@ -5,7 +5,8 @@ import path from 'path';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const isProd = env.ENV === 'production';
-  const backendHost = isProd ? env.PROD_HOST_IP : env.DEV_HOST_IP;
+  const backendHost = (isProd ? env.PROD_HOST_IP : env.DEV_HOST_IP) || 'localhost';
+  const apiPort = env.API_PORT || '8000';
 
   return {
     plugins: [vue()],
@@ -20,11 +21,11 @@ export default defineConfig(({ mode }) => {
       port: Number(env.FRONTEND_PORT) || 3000,
       proxy: {
         '/api': {
-          target: `http://${backendHost}:${env.API_PORT}`,
+          target: `http://${backendHost}:${apiPort}`,
           changeOrigin: true
         },
         '/auth': {
-          target: `http://${backendHost}:${env.API_PORT}`,
+          target: `http://${backendHost}:${apiPort}`,
           changeOrigin: true
         }
       }
