@@ -66,6 +66,8 @@ async def receber_metricas(websocket: WebSocket):
                 await websocket.send_json({"status": "erro", "mensagem": "Falha ao persistir batch"})
                 continue
 
+            manager.update_batch(host_id, batch.metricas)
+
             await websocket.send_json({
                 "status": "sucesso",
                 "id_host": host_id,
@@ -74,4 +76,4 @@ async def receber_metricas(websocket: WebSocket):
     except WebSocketDisconnect:
         pass
     finally:
-        manager.disconnect(host_id)
+        manager.disconnect(host_id, websocket)

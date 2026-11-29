@@ -65,6 +65,14 @@ class SystemController {
     return await this._get(`/api/v1/hosts/${idHost}`);
   }
 
+  /**
+   * Retorna a topologia completa em tempo real (Core -> Setores -> Hosts)
+   * com estado dos enlaces WebSocket e telemetria bidirecional de rede.
+   */
+  async getTopologia() {
+    return await this._get('/api/v1/hosts/topologia');
+  }
+
   // =============================================================
   // MÉTRICAS
   // =============================================================

@@ -321,6 +321,8 @@ def coletar_e_enviar(id_host):
     api_key = ler_api_key_cache()
     headers_http = {"X-Agent-Key": api_key}
     conexao = None
+    ultimo_net_io = psutil.net_io_counters()
+    ultimo_tempo_net = time.monotonic()
     
     while True:
         try:
@@ -329,6 +331,19 @@ def coletar_e_enviar(id_host):
             ram = psutil.virtual_memory()
             disco = psutil.disk_usage('/')
             total_processos = len(psutil.pids())
+
+            # Taxa de transferência de rede (download e upload em kbps)
+            net_io_atual = psutil.net_io_counters()
+            tempo_atual_net = time.monotonic()
+            delta_tempo = max(tempo_atual_net - ultimo_tempo_net, 0.001)
+            delta_bytes_recv = max(net_io_atual.bytes_recv - ultimo_net_io.bytes_recv, 0)
+            delta_bytes_sent = max(net_io_atual.bytes_sent - ultimo_net_io.bytes_sent, 0)
+
+            rede_download_kbps = round((delta_bytes_recv * 8) / (delta_tempo * 1000), 2)
+            rede_upload_kbps = round((delta_bytes_sent * 8) / (delta_tempo * 1000), 2)
+
+            ultimo_net_io = net_io_atual
+            ultimo_tempo_net = tempo_atual_net
             
             # ========== PREPARA E ENVIA ==========
             metricas = [
@@ -351,6 +366,16 @@ def coletar_e_enviar(id_host):
                     "tipo_metrica": "processos_total",
                     "valor": total_processos,
                     "unidade": "quantidade"
+                },
+                {
+                    "tipo_metrica": "rede_download",
+                    "valor": rede_download_kbps,
+                    "unidade": "kbps"
+                },
+                {
+                    "tipo_metrica": "rede_upload",
+                    "valor": rede_upload_kbps,
+                    "unidade": "kbps"
                 },
             ]
 
@@ -376,7 +401,9 @@ def coletar_e_enviar(id_host):
                 f"📡 CPU: {cpu_percentual:5.1f}% | "
                 f"RAM: {ram.percent:5.1f}% | "
                 f"Disco: {disco.percent:5.1f}% | "
-                f"Processos: {total_processos:4d}"
+                f"Processos: {total_processos:4d} | "
+                f"↓ {rede_download_kbps:7.1f} kbps | "
+                f"↑ {rede_upload_kbps:7.1f} kbps"
             )
             
         except Exception as e:
