@@ -26,6 +26,7 @@ py-cpuinfo==9.0.0
 python-dotenv==1.2.1
 getmac==0.9.5
 websocket-client==1.8.0
+requests==2.34.2
 #Auth
 python-jose[cryptography]==3.5.0
 passlib[bcrypt]==1.7.4

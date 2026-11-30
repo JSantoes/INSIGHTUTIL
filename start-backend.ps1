@@ -41,7 +41,7 @@ Write-Host "Ativando ambiente virtual ($venvDir)..." -ForegroundColor Green
 $projectRoot = (Get-Location).Path
 $pythonPath = Join-Path $projectRoot "$venvDir\Scripts\python.exe"
 
-# Verificar dependências
+# Sincronizar dependências (idempotente: pula o que já está instalado)
 Write-Host "Verificando dependências..." -ForegroundColor Green
 Write-Host "Instalando/verificando dependências do requirements.txt..." -ForegroundColor Yellow
 & $pythonPath -m pip install -r requirements.txt

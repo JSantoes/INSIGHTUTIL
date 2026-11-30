@@ -31,6 +31,14 @@ Start-Sleep -Seconds 3
 Write-Host "Iniciando Frontend..." -ForegroundColor Green
 Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-File", "start-frontend.ps1"
 
+# Aguardar 2 segundos (backend precisa estar no ar para o agente registrar o host)
+Write-Host "Aguardando serviços iniciarem..." -ForegroundColor Yellow
+Start-Sleep -Seconds 2
+
+# Iniciar Agente em nova janela
+Write-Host "Iniciando Agente de coleta de métricas..." -ForegroundColor Green
+Start-Process powershell -ArgumentList "-NoExit", "-ExecutionPolicy", "Bypass", "-File", "start-agente.ps1"
+
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Green
 Write-Host "  Aplicação Iniciada com Sucesso!        " -ForegroundColor Green
@@ -39,6 +47,7 @@ Write-Host ""
 Write-Host "Backend:  http://localhost:8000" -ForegroundColor Cyan
 Write-Host "Docs API: http://localhost:8000/docs" -ForegroundColor Cyan
 Write-Host "Frontend: http://localhost:3000" -ForegroundColor Cyan
+Write-Host "Agente:   coleta de métricas a cada 2s (via WebSocket)" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "Acesse http://localhost:3000 no seu navegador." -ForegroundColor Yellow
 Write-Host "Para parar os servidores, feche as janelas do PowerShell." -ForegroundColor Yellow
