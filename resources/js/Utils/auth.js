@@ -1,0 +1,145 @@
+let accessToken = null;
+
+function getBaseApiUrl() {
+  try {
+    const settings = localStorage.getItem('insightutil_settings');
+    if (settings) {
+      const parsed = JSON.parse(settings);
+      if (parsed.apiUrl) {
+        return parsed.apiUrl.replace(/\/$/, '');
+      }
+    }
+  } catch (_) {}
+  return '';
+}
+
+function decodeJwtPayload(token) {
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const json = new TextDecoder('utf-8').decode(bytes);
+    return JSON.parse(json);
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function login(email, senha) {
+  const baseUrl = getBaseApiUrl();
+  const resp = await fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ email, senha }),
+  });
+
+  if (!resp.ok) {
+    let detail = 'Email ou senha inválidos';
+    try {
+      const err = await resp.json();
+      if (err.detail) detail = err.detail;
+    } catch (_) {}
+    throw new Error(detail);
+  }
+
+  const data = await resp.json();
+  accessToken = data.access_token;
+  return data;
+}
+
+export async function logout() {
+  const baseUrl = getBaseApiUrl();
+  const currentToken = accessToken;
+  accessToken = null;
+
+  if (currentToken) {
+    try {
+      await fetch(`${baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${currentToken}` },
+        credentials: 'include',
+      });
+    } catch (_) {}
+  }
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+export function isAuthenticated() {
+  return Boolean(accessToken);
+}
+
+export function getUserPapel() {
+  const payload = decodeJwtPayload(accessToken);
+  return payload?.papel || null;
+}
+
+export function getUserNome() {
+  const payload = decodeJwtPayload(accessToken);
+  return payload?.nome || null;
+}
+
+export async function apiFetch(url, options = {}) {
+  const headers = {
+    ...(options.headers || {}),
+  };
+
+  if (accessToken) {
+    headers['Authorization'] = `Bearer ${accessToken}`;
+  }
+
+  let resp = await fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include',
+  });
+
+  if (resp.status === 401) {
+    const baseUrl = getBaseApiUrl();
+    try {
+      const refreshResp = await fetch(`${baseUrl}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+
+      if (refreshResp.ok) {
+        const data = await refreshResp.json();
+        accessToken = data.access_token;
+        const retryHeaders = {
+          ...(options.headers || {}),
+          Authorization: `Bearer ${accessToken}`,
+        };
+        return await fetch(url, {
+          ...options,
+          headers: retryHeaders,
+          credentials: 'include',
+        });
+      }
+    } catch (_) {}
+
+    await logout();
+    if (window.location.pathname !== '/login') {
+      window.location.href = '/login';
+    }
+  }
+
+  return resp;
+}
+
+export default {
+  login,
+  logout,
+  getAccessToken,
+  isAuthenticated,
+  getUserPapel,
+  getUserNome,
+  apiFetch,
+};
+

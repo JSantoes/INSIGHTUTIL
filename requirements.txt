@@ -20,6 +20,7 @@ uvicorn==0.41.0
 websockets==15.0.1
 psycopg2-binary>=2.9.0
 #Tools
+requests>=2.31.0
 Alembic==1.17.1
 py-cpuinfo==9.0.0
 python-dotenv==1.2.1

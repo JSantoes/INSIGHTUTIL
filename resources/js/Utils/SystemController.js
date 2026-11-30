@@ -8,6 +8,8 @@
 // Em dev, o proxy do Vite encaminha /api -> http://localhost:8000.
 // Em prod, um reverse proxy (nginx) faz o mesmo.
 // Se o usuário definir uma URL absoluta nas Settings, ela tem precedência.
+import auth from './auth';
+
 const DEFAULT_API_URL = '';
 
 class SystemController {
@@ -34,7 +36,7 @@ class SystemController {
   // Helper de fetch com timeout implícito do navegador + tratamento único
   async _get(path) {
     const url = `${this.getApiUrl()}${path}`;
-    const resp = await fetch(url);
+    const resp = await auth.apiFetch(url);
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status} em ${path}`);
     }
@@ -61,6 +63,14 @@ class SystemController {
   /** Dados cadastrais de um host específico. */
   async getHost(idHost) {
     return await this._get(`/api/v1/hosts/${idHost}`);
+  }
+
+  /**
+   * Retorna a topologia completa em tempo real (Core -> Setores -> Hosts)
+   * com estado dos enlaces WebSocket e telemetria bidirecional de rede.
+   */
+  async getTopologia() {
+    return await this._get('/api/v1/hosts/topologia');
   }
 
   // =============================================================
@@ -138,6 +148,71 @@ class SystemController {
       }
     }
     return maisRecente;
+  }
+
+  // =============================================================
+  // SETORES
+  // =============================================================
+
+  async getSetores() {
+    try {
+      return await this._get('/api/v1/setores/');
+    } catch (error) {
+      console.error('Erro ao buscar setores:', error);
+      return [];
+    }
+  }
+
+  async criarSetor(dados) {
+    const url = `${this.getApiUrl()}/api/v1/setores/`;
+    const resp = await auth.apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async atualizarSetor(idSetor, dados) {
+    const url = `${this.getApiUrl()}/api/v1/setores/${idSetor}`;
+    const resp = await auth.apiFetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async atribuirSetor(idHost, idSetor) {
+    const url = `${this.getApiUrl()}/api/v1/hosts/${idHost}/setor`;
+    const resp = await auth.apiFetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id_setor: idSetor })
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async getMetricasSetor(idSetor, desde, bucket = '5 minutes') {
+    try {
+      const url = `/api/v1/metricas/setor/${idSetor}?desde=${encodeURIComponent(desde)}&bucket=${encodeURIComponent(bucket)}`;
+      return await this._get(url);
+    } catch (error) {
+      console.error(`Erro ao buscar métricas do setor ${idSetor}:`, error);
+      return [];
+    }
   }
 }
 

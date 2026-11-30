@@ -21,6 +21,7 @@
 import TopBar from '../Components/TopBar.vue';
 import Sidebar from '../Components/Sidebar.vue';
 import MonitoringSection from '../Components/MonitoringSection.vue';
+import TopologySection from '../Components/TopologySection.vue';
 import ReportsSection from '../Components/ReportsSection.vue';
 import AlertsSection from '../Components/AlertsSection.vue';
 import SettingsSection from '../Components/SettingsSection.vue';
@@ -31,6 +32,7 @@ export default {
     TopBar,
     Sidebar,
     MonitoringSection,
+    TopologySection,
     ReportsSection,
     AlertsSection,
     SettingsSection
@@ -44,6 +46,7 @@ export default {
     currentComponent() {
       const components = {
         'monitoring': 'MonitoringSection',
+        'topology': 'TopologySection',
         'reports': 'ReportsSection',
         'alerts': 'AlertsSection',
         'settings': 'SettingsSection'

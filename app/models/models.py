@@ -67,6 +67,8 @@ class Usuario(Base):
     email      = Column(String(120), nullable=False, unique=True)
     senha_hash = Column(String(255), nullable=False)
     papel      = Column(String(30),  nullable=False)
+    ativo      = Column(Boolean,     nullable=False, server_default=text("true"))
+    criado_em  = Column(DateTime,    nullable=False, server_default=text("now()"))
 
     monitora          = relationship("Monitora",       back_populates="usuario",
                                      cascade="all, delete-orphan")
@@ -79,10 +81,23 @@ class Usuario(Base):
         return f"<Usuario id={self.id_user} email={self.email!r}>"
 
 
+class Setor(Base):
+    __tablename__ = "setores"
+
+    id_setor  = Column(Integer, primary_key=True, autoincrement=True)
+    nome      = Column(String(100), nullable=False, unique=True)
+    descricao = Column(String(255), nullable=True)
+    ativo     = Column(Boolean, nullable=False, server_default=text("true"))
+    criado_em = Column(DateTime, nullable=False, server_default=text("now()"))
+
+    hosts = relationship("Host", back_populates="setor")
+
+
 class Host(Base):
     __tablename__ = "hosts"
 
     id_host                = Column(Integer, primary_key=True, autoincrement=True)
+    id_setor               = Column(Integer, ForeignKey("setores.id_setor", ondelete="SET NULL"), nullable=True)
     nome                   = Column(String(100), nullable=False)
     ip                     = Column(INET,        nullable=False)
     sistema_operacional    = Column(String(100), nullable=False)
@@ -97,11 +112,14 @@ class Host(Base):
     ativo                  = Column(Boolean,     nullable=False,
                                     server_default=text("true"))
 
+    setor            = relationship("Setor",         back_populates="hosts")
     metricas         = relationship("Metrica",       back_populates="host",
                                     cascade="all, delete-orphan")
     alertas          = relationship("Alerta",        back_populates="host",
                                     cascade="all, delete-orphan")
     monitora         = relationship("Monitora",      back_populates="host",
+                                    cascade="all, delete-orphan")
+    agent_keys       = relationship("AgentKey",      back_populates="host",
                                     cascade="all, delete-orphan")
 
     def __repr__(self):
@@ -234,3 +252,21 @@ class RefreshToken(Base):
 
     def __repr__(self):
         return f"<RefreshToken id={self.id} user={self.id_user} revogado={self.revogado}>"
+
+
+class AgentKey(Base):
+    __tablename__ = "agent_keys"
+
+    id        = Column(Integer,    primary_key=True, autoincrement=True)
+    id_host   = Column(Integer,
+                       ForeignKey("hosts.id_host", ondelete="CASCADE"),
+                       nullable=False)
+    key_hash  = Column(String(64), nullable=False, unique=True)
+    criado_em = Column(DateTime,   nullable=False, server_default=text("now()"))
+    revogada  = Column(Boolean,    nullable=False, server_default=text("false"))
+
+    host = relationship("Host", back_populates="agent_keys")
+
+    def __repr__(self):
+        return f"<AgentKey id={self.id} host={self.id_host} revogada={self.revogada}>"
+

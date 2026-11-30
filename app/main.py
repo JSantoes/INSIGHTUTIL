@@ -16,6 +16,7 @@ load_dotenv()
 from app.services.database import check_db_connection, engine
 from app.routers import hosts, metricas, websocket
 from app.services.Auth.auth_router import router as auth_router
+from app.routers import setores
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +24,9 @@ logger = logging.getLogger(__name__)
 _ENV = os.getenv("ENV", "development")
 
 if _ENV == "production":
-    _raw_origins = os.getenv("ALLOWED_ORIGINS_PROD", "")
+    _raw_origins = os.getenv("ALLOWED_ORIGINS_PROD") or os.getenv("ALLOWED_ORIGINS", "")
 else:
-    _raw_origins = os.getenv("ALLOWED_ORIGINS_DEV", "http://localhost:3000")
+    _raw_origins = os.getenv("ALLOWED_ORIGINS_DEV") or os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
 
 ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
@@ -54,12 +55,13 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-Agent-Key", "X-Admin-Bootstrap-Key"],
 )
 
 # ── Routers ────────────────────────────────────────────────────────────────
 app.include_router(auth_router)
 app.include_router(metricas.router)
 app.include_router(hosts.router)
+app.include_router(setores.router)
 app.include_router(websocket.router)

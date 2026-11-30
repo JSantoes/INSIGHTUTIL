@@ -66,10 +66,17 @@
 
       <!-- Lista de agentes (hosts) -->
       <div class="detail-section">
-        <h3 class="detail-title">Hosts Monitorados</h3>
+        <div class="section-flex-header">
+          <h3 class="detail-title">Hosts Monitorados</h3>
+          <select v-model="filtroSetor" class="setting-select">
+            <option value="">Todos os setores</option>
+            <option value="sem_setor">Sem setor atribuído</option>
+            <option v-for="s in setores" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
+          </select>
+        </div>
         <div class="hosts-grid">
           <div
-            v-for="host in hosts"
+            v-for="host in filteredHosts"
             :key="host.id_host"
             :class="['host-card', 'card', { selected: selectedHostId === host.id_host }]"
             @click="selectHost(host.id_host)"
@@ -77,7 +84,10 @@
             <div class="host-header">
               <div class="host-info">
                 <h4 class="host-name">{{ host.nome }}</h4>
-                <span class="host-ip">{{ host.ip }}</span>
+                <div class="host-meta">
+                  <span class="host-ip">{{ host.ip }}</span>
+                  <span v-if="host.id_setor" class="host-setor-badge">{{ nomeSetor(host.id_setor) }}</span>
+                </div>
               </div>
               <span :class="['host-status-badge', host.status]">
                 <span class="status-dot" :style="{ backgroundColor: statusColor(host.status) }"></span>
@@ -167,6 +177,19 @@
               <span class="detail-label">ID do Host:</span>
               <span class="detail-value">#{{ selectedHost.id_host }}</span>
             </div>
+            <div class="detail-item">
+              <span class="detail-label">Setor:</span>
+              <div class="setor-select-wrapper">
+                <select 
+                  class="setting-select" 
+                  :value="selectedHost.id_setor || ''" 
+                  @change="atribuirSetor(selectedHost.id_host, $event.target.value)"
+                >
+                  <option value="">(Nenhum)</option>
+                  <option v-for="s in setores" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
+                </select>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -228,7 +251,9 @@ export default {
       model: new SystemModel(),
       hosts: [],
       selectedHostId: null,
-      error: null
+      error: null,
+      setores: [],
+      filtroSetor: ''
     };
   },
   computed: {
@@ -239,11 +264,17 @@ export default {
       const offline = this.hosts.filter(h => h.status === 'offline').length;
       return { total, online, warning, offline };
     },
+    filteredHosts() {
+      if (this.filtroSetor === '') return this.hosts;
+      if (this.filtroSetor === 'sem_setor') return this.hosts.filter(h => !h.id_setor);
+      return this.hosts.filter(h => h.id_setor === Number(this.filtroSetor));
+    },
     selectedHost() {
       return this.hosts.find(h => h.id_host === this.selectedHostId) || null;
     }
   },
   mounted() {
+    this.carregarSetores();
     this.loadSystemData().then(() => {
       // Seleciona automaticamente o primeiro host online (ou o primeiro disponível)
       if (this.hosts.length > 0 && this.selectedHostId === null) {
@@ -271,6 +302,24 @@ export default {
         this.error = 'Falha ao conectar com a API.';
       } finally {
         this.loading = false;
+      }
+    },
+    async carregarSetores() {
+      try {
+        const controller = new SystemController();
+        this.setores = await controller.getSetores();
+      } catch (e) {
+        console.error(e);
+      }
+    },
+    async atribuirSetor(idHost, idSetor) {
+      try {
+        const controller = new SystemController();
+        const setVal = idSetor === '' ? null : Number(idSetor);
+        await controller.atribuirSetor(idHost, setVal);
+        await this.loadSystemData();
+      } catch (e) {
+        alert('Erro ao atribuir setor: ' + e.message);
       }
     },
     selectHost(idHost) {
@@ -305,6 +354,11 @@ export default {
     },
     statusText(status) {
       return this.model.getStatusText(status);
+    },
+    nomeSetor(idSetor) {
+      if (!idSetor) return null;
+      const s = this.setores.find(s => s.id_setor === idSetor);
+      return s ? s.nome : null;
     },
     lastSeen(host) {
       let ts = null;
@@ -461,6 +515,17 @@ export default {
   color: var(--color-text-secondary);
 }
 
+.section-flex-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.section-flex-header .detail-title {
+  margin-bottom: 0;
+}
+
 /* Grid de hosts */
 .hosts-grid {
   display: grid;
@@ -503,9 +568,24 @@ export default {
   font-weight: 600;
 }
 
+.host-meta {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .host-ip {
   font-size: 0.875rem;
   color: var(--color-text-secondary);
+}
+
+.host-setor-badge {
+  font-size: 0.7rem;
+  padding: 0.1rem 0.4rem;
+  background-color: rgba(59, 130, 246, 0.1);
+  color: #3b82f6;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(59, 130, 246, 0.2);
 }
 
 .host-status-badge {

@@ -107,6 +107,48 @@
           >
         </div>
       </div>
+
+      <!-- Gerenciamento de Setores -->
+      <div class="settings-card card">
+        <h3 class="settings-card-title">Gerenciamento de Setores</h3>
+        
+        <div class="setores-manager">
+          <div class="setores-list">
+            <div v-for="setor in setores" :key="setor.id_setor" class="setor-item">
+              <div class="setor-info">
+                <strong>{{ setor.nome }}</strong>
+                <span v-if="setor.descricao" class="setor-desc">{{ setor.descricao }}</span>
+                <span class="setor-status" :class="setor.ativo ? 'text-success' : 'text-danger'">
+                  {{ setor.ativo ? 'Ativo' : 'Inativo' }}
+                </span>
+              </div>
+              <div class="setor-actions">
+                <button class="btn btn-secondary btn-sm" @click="editarSetor(setor)">Editar</button>
+                <button class="btn btn-sm" :class="setor.ativo ? 'btn-danger' : 'btn-success'" @click="toggleSetor(setor)">
+                  {{ setor.ativo ? 'Desativar' : 'Ativar' }}
+                </button>
+              </div>
+            </div>
+          </div>
+          
+          <div class="setor-form">
+            <h4 class="form-title">{{ formSetor.id_setor ? 'Editar Setor' : 'Novo Setor' }}</h4>
+            <div class="form-group">
+              <label>Nome do Setor</label>
+              <input type="text" v-model="formSetor.nome" class="setting-input" placeholder="Ex: Financeiro">
+            </div>
+            <div class="form-group">
+              <label>Descrição</label>
+              <input type="text" v-model="formSetor.descricao" class="setting-input" placeholder="Opcional">
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-primary" @click="salvarSetor">Salvar Setor</button>
+              <button v-if="formSetor.id_setor" class="btn btn-secondary" @click="cancelarEdicao">Cancelar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
 
     <div class="settings-actions">
@@ -117,10 +159,15 @@
 </template>
 
 <script>
+import SystemController from '../Utils/SystemController';
+
 export default {
   name: 'SettingsSection',
   data() {
     return {
+      controller: new SystemController(),
+      setores: [],
+      formSetor: { id_setor: null, nome: '', descricao: '' },
       settings: {
         autoUpdate: true,
         darkTheme: true,
@@ -134,6 +181,7 @@ export default {
   },
   mounted() {
     this.loadSettings();
+    this.carregarSetores();
   },
   methods: {
     loadSettings() {
@@ -157,6 +205,47 @@ export default {
         apiUrl: ''
       };
       this.saveSettings();
+    },
+    async carregarSetores() {
+      this.setores = await this.controller.getSetores();
+    },
+    editarSetor(setor) {
+      this.formSetor = { ...setor };
+    },
+    cancelarEdicao() {
+      this.formSetor = { id_setor: null, nome: '', descricao: '' };
+    },
+    async toggleSetor(setor) {
+      try {
+        await this.controller.atualizarSetor(setor.id_setor, { ativo: !setor.ativo });
+        this.carregarSetores();
+      } catch (err) {
+        alert('Erro: ' + err.message);
+      }
+    },
+    async salvarSetor() {
+      try {
+        if (!this.formSetor.nome) {
+          alert('Nome é obrigatório');
+          return;
+        }
+        
+        const dados = {
+          nome: this.formSetor.nome,
+          descricao: this.formSetor.descricao
+        };
+        
+        if (this.formSetor.id_setor) {
+          await this.controller.atualizarSetor(this.formSetor.id_setor, dados);
+        } else {
+          await this.controller.criarSetor(dados);
+        }
+        
+        this.carregarSetores();
+        this.cancelarEdicao();
+      } catch (err) {
+        alert('Erro: ' + err.message);
+      }
     }
   }
 }
@@ -301,5 +390,70 @@ input:checked + .toggle-slider:before {
 .settings-actions {
   display: flex;
   gap: 1rem;
+}
+
+.setores-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.setores-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.setor-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem;
+  background-color: var(--color-bg-hover);
+  border-radius: 0.375rem;
+}
+
+.setor-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.setor-desc {
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.setor-status {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.text-success { color: var(--color-success); }
+.text-danger { color: var(--color-danger); }
+
+.setor-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.setor-form {
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.form-actions {
+  display: flex;
+  gap: 0.5rem;
 }
 </style>

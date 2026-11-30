@@ -2,16 +2,6 @@
 
 ## Teste 1: Verificar Backend
 
-Abra o PowerShell e execute:
-
-```powershell
-# Teste se a API está respondendo
-Invoke-WebRequest -Uri "http://localhost:8000/cpu" -Method GET
-Invoke-WebRequest -Uri "http://localhost:8000/memory" -Method GET
-Invoke-WebRequest -Uri "http://localhost:8000/disk" -Method GET
-Invoke-WebRequest -Uri "http://localhost:8000/network" -Method GET
-Invoke-WebRequest -Uri "http://localhost:8000/process_count" -Method GET
-```
 
 ## Teste 2: Endpoints de Hosts
 

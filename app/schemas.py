@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, field_serializer
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from ipaddress import IPv4Address
 
 from app.models.enums import (
@@ -9,6 +9,28 @@ from app.models.enums import (
     AlertaNivelEnum,
     AlertaStatusEnum,
 )
+# ==========================================
+# SCHEMAS PARA SETORES
+# ==========================================
+class SetorCreate(BaseModel):
+    nome: str = Field(..., min_length=1, max_length=100)
+    descricao: Optional[str] = Field(None, max_length=255)
+
+class SetorUpdate(BaseModel):
+    nome: Optional[str] = Field(None, min_length=1, max_length=100)
+    descricao: Optional[str] = Field(None, max_length=255)
+    ativo: Optional[bool] = None
+
+class SetorResponse(SetorCreate):
+    id_setor: int
+    ativo: bool
+    criado_em: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class HostSetorUpdate(BaseModel):
+    id_setor: Optional[int] = None
+
 # ==========================================
 # SCHEMAS PARA HOSTS
 # ==========================================
@@ -28,6 +50,7 @@ class MacValidate(BaseModel):
 
 class HostResponse(HostCreate):
     id_host: int
+    id_setor: Optional[int] = None
     criado_em: datetime
     ativo: bool
     mac_address: Optional[str]
@@ -93,6 +116,12 @@ class MetricaResponse(MetricaCreate):
 
     model_config = ConfigDict(from_attributes=True)
 
+class MetricaSetorBucket(BaseModel):
+    bucket: datetime
+    tipo_metrica: TipoMetricaEnum
+    media: float
+    maximo: float
+
 # ==========================================
 # 3. SCHEMAS: ALERTAS
 # ==========================================
@@ -154,10 +183,102 @@ class RefreshRequest(BaseModel):
 
 
 class UsuarioOut(BaseModel):
-    """Schema para saída de dados do usuário autenticado."""
     id_user: int
     nome: str
     email: str
     papel: str
+    ativo: bool
+    criado_em: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AgentKeyCreate(BaseModel):
+    id_host: int
+
+
+class AgentKeyOut(BaseModel):
+    id: int
+    id_host: int
+    criado_em: datetime
+    revogada: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AgentKeyCreated(AgentKeyOut):
+    api_key: str
+
+
+# ==========================================
+# SCHEMAS PARA TOPOLOGIA / MAPA DE FLUXO
+# ==========================================
+class TopologiaMetricas(BaseModel):
+    cpu_uso: float = 0.0
+    ram_uso: float = 0.0
+    disco_uso: float = 0.0
+    processos_total: float = 0.0
+    rede_download: float = 0.0
+    rede_upload: float = 0.0
+
+
+class TopologiaResumo(BaseModel):
+    total_setores_ativos: int
+    total_hosts: int
+    enlaces_ativos: int
+    hosts_online: int
+    hosts_warning: int
+    hosts_offline: int
+    hosts_sem_dados: int
+    trafego_download_total_kbps: float
+    trafego_upload_total_kbps: float
+    atualizado_em: datetime
+
+
+class TopologiaNode(BaseModel):
+    id: str
+    tipo: Literal["core", "setor", "host"]
+    label: str
+    status: Literal["online", "warning", "offline", "sem_dados"]
+    carga_principal: Optional[float] = None
+
+    # Campos de setor (quando tipo == "setor")
+    id_setor: Optional[int] = None
+    descricao: Optional[str] = None
+    ativo: Optional[bool] = None
+    total_hosts: Optional[int] = None
+    hosts_online: Optional[int] = None
+
+    # Campos de host (quando tipo == "host")
+    id_host: Optional[int] = None
+    nome: Optional[str] = None
+    ip: Optional[str] = None
+    mac_address: Optional[str] = None
+    sistema_operacional: Optional[str] = None
+    cpu_modelo: Optional[str] = None
+    cpu_nucleos: Optional[int] = None
+    ram_total_gb: Optional[int] = None
+    armazenamento_total_gb: Optional[int] = None
+    gpu_modelo: Optional[str] = None
+    ws_conectado: Optional[bool] = None
+    connected_at: Optional[datetime] = None
+    last_seen: Optional[datetime] = None
+    metricas: Optional[TopologiaMetricas] = None
+
+
+class TopologiaEdge(BaseModel):
+    id: str
+    source: str
+    target: str
+    tipo: Literal["core_setor", "setor_host"]
+    ativo: bool
+    status: Literal["online", "warning", "offline", "sem_dados"]
+    carga: Optional[float] = None
+    download_kbps: float = 0.0
+    upload_kbps: float = 0.0
+
+
+class TopologiaResponse(BaseModel):
+    resumo: TopologiaResumo
+    nodes: list[TopologiaNode]
+    edges: list[TopologiaEdge]

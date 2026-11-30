@@ -26,9 +26,16 @@
         </button>
 
         <div class="user-menu">
-          <div class="user-avatar">
-            <span>AD</span>
+          <div class="user-info" v-if="userName || userPapel">
+            <span class="user-name">{{ userName }}</span>
+            <span class="user-role">{{ userPapel }}</span>
           </div>
+          <div class="user-avatar">
+            <span>{{ userInitials }}</span>
+          </div>
+          <button class="btn btn-secondary logout-button" @click="handleLogout">
+            Sair
+          </button>
         </div>
       </div>
     </div>
@@ -36,16 +43,33 @@
 </template>
 
 <script>
+import auth from '../Utils/auth';
+
 export default {
   name: 'TopBar',
   data() {
     return {
-      notificationCount: 3
+      notificationCount: 3,
+      userName: auth.getUserNome() || 'Usuário',
+      userPapel: auth.getUserPapel() || ''
+    }
+  },
+  computed: {
+    userInitials() {
+      const parts = (this.userName || 'U').trim().split(/\s+/);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      }
+      return (this.userName || 'U').slice(0, 2).toUpperCase();
     }
   },
   methods: {
     toggleNotifications() {
       console.log('Toggle notifications');
+    },
+    async handleLogout() {
+      await auth.logout();
+      this.$router.push('/login');
     }
   }
 }
@@ -154,7 +178,28 @@ export default {
 }
 
 .user-menu {
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.user-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.user-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.user-role {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
 }
 
 .user-avatar {
@@ -167,5 +212,10 @@ export default {
   justify-content: center;
   font-weight: 600;
   font-size: 0.875rem;
+}
+
+.logout-button {
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8125rem;
 }
 </style>

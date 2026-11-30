@@ -21,10 +21,17 @@ import json
 import socket
 import logging
 import platform
+from pathlib import Path
+from urllib.parse import urlparse
+from dotenv import load_dotenv
 import psutil
 import requests
 import websocket
 import cpuinfo 
+
+raiz_projeto = Path(__file__).resolve().parents[2]
+load_dotenv(raiz_projeto / ".env")
+load_dotenv()
 # ==========================================
 # CONFIGURAÇÃO DE LOGS
 # ==========================================
@@ -38,6 +45,8 @@ logger = logging.getLogger(__name__)
 # CONFIGURAÇÕES BASE
 # ==========================================
 URL_BASE = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
+URL_RAIZ = URL_BASE.split("/api/v1", 1)[0]
+BOOTSTRAP_KEY = os.getenv("AGENT_BOOTSTRAP_KEY", "")
 DIRETORIO_ATUAL = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_CONFIG = os.path.join(DIRETORIO_ATUAL, "agente_config.json")
 INTERVALO_SEGUNDOS = 2
@@ -45,6 +54,19 @@ URL_WEBSOCKET = URL_BASE.replace("https://", "wss://", 1).replace("http://", "ws
 URL_WEBSOCKET = f"{URL_WEBSOCKET.split('/api/v1', 1)[0]}/ws/agente"
 BACKOFF_MAXIMO_SEGUNDOS = 30
 
+
+def ler_api_key_cache():
+    if os.path.exists(ARQUIVO_CONFIG):
+        try:
+            with open(ARQUIVO_CONFIG, "r") as f:
+                dados = json.load(f)
+                chave = dados.get("api_key")
+                if chave:
+                    return chave
+        except Exception:
+            pass
+    return ""
+ 
 # ==========================================
 # FUNÇÕES AUXILIARES
 # ==========================================
@@ -66,13 +88,17 @@ def obter_mac_ativo_filtrado():
     io_counters = psutil.net_io_counters(pernic=True)
     if_addrs = psutil.net_if_addrs()
     
-    # Termos comuns em nomes de interfaces virtuais para ignorar
+    # Termos comuns em nomes de interfaces virtuais e VPNs para ignorar
     termos_ignorar = [
-        'virtualbox', 'vbox', 'vmware', 'vmnet',  # VMs
-        'loopback', 'lo',                          # Loopback
-        'veth', 'docker', 'br-',                   # Docker
-        'virbr', 'qemu', 'vnet',                   # KVM
-        'tap', 'tun', 'teredo'                     # Tunnels
+        'virtualbox', 'vbox', 'vmware', 'vmnet',    # VMs
+        'loopback', 'lo',                            # Loopback
+        'veth', 'docker', 'br-',                     # Docker
+        'virbr', 'qemu', 'vnet',                     # KVM
+        'tap', 'tun', 'teredo', 'isatap',            # Tunnels
+        'radmin', 'vpn', 'hamachi', 'zerotier',      # VPNs
+        'tailscale', 'wireguard', 'openvpn', 'nordlynx',
+        'wsl', 'hyper-v', 'vethernet', 'virtual',    # Hyper-V / WSL / Virtuais
+        'bluetooth', 'npcap', 'pseudo',              # Outras não-físicas
     ]
  
     for interface, addrs in if_addrs.items():
@@ -123,16 +149,50 @@ def obter_ip_local():
     return ip
  
  
+def aguardar_backend(timeout_total=30, intervalo=1.5):
+    """
+    Aguarda o servidor FastAPI aceitar conexões TCP antes do auto-registro,
+    evitando falhas WinError 10061 quando iniciado em paralelo pelo start-backend.ps1.
+    """
+    parsed = urlparse(URL_RAIZ)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    inicio = time.monotonic()
+    tentativa = 0
+
+    while (time.monotonic() - inicio) < timeout_total:
+        tentativa += 1
+        try:
+            with socket.create_connection((host, port), timeout=1.5):
+                if tentativa > 1:
+                    logger.info(f"✓ Servidor FastAPI disponível em {host}:{port}.")
+                # Pequena pausa para garantir conclusão do lifespan da aplicação
+                time.sleep(0.5)
+                return True
+        except OSError:
+            if tentativa == 1:
+                logger.info(f"Aguardando servidor FastAPI iniciar em {host}:{port}...")
+            time.sleep(intervalo)
+
+    logger.warning(
+        f"⚠️ Timeout ({timeout_total}s) aguardando {host}:{port}. "
+        "Tentando prosseguir mesmo assim..."
+    )
+    return False
+
+
 def auto_registrar():
     """
     Fase 1: Auto-Discovery e Registro do Host na API
     
     Fluxo:
-    1. Coleta MAC address real (ativo, com tráfego)
-    2. Tenta validar no banco (endpoint /hosts/validar-mac)
-    3. Se não existe, registra como novo host
-    4. Salva arquivo JSON como cache (opcional, recuperável)
+    1. Aguarda o servidor FastAPI ficar acessível
+    2. Coleta MAC address real (ativo, físico, com tráfego)
+    3. Tenta validar no banco (endpoint /hosts/validar-mac)
+    4. Se não existe, registra como novo host
+    5. Salva arquivo JSON como cache (opcional, recuperável)
     """
+    aguardar_backend()
     interface_name, mac_real = obter_mac_ativo_filtrado()
     
     if not mac_real:
@@ -141,41 +201,88 @@ def auto_registrar():
         sys.exit(1)
     
     logger.info(f"MAC Address obtido: {mac_real} (Interface: {interface_name})")
-    
-    # ====== TENTA VALIDAR NO BANCO (JSON pode estar corrompido) ======
+
+    api_key = ler_api_key_cache()
+    headers_bootstrap = {"X-Admin-Bootstrap-Key": BOOTSTRAP_KEY} if BOOTSTRAP_KEY else {}
+
+    if api_key:
+        try:
+            logger.info("Validando host no banco com chave existente...")
+            resp = requests.get(
+                f"{URL_BASE}/hosts/validar-mac",
+                params={"mac_address": mac_real},
+                headers={"X-Agent-Key": api_key},
+                timeout=5
+            )
+            if resp.status_code == 200:
+                host_data = resp.json()
+                id_host = host_data["id_host"]
+                logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
+                with open(ARQUIVO_CONFIG, "w") as f:
+                    json.dump({
+                        "id_host": id_host,
+                        "mac_address": mac_real,
+                        "interface": interface_name,
+                        "api_key": api_key,
+                    }, f, indent=2)
+                return id_host
+            elif resp.status_code == 401:
+                logger.warning("Chave local rejeitada (401). Solicitando nova credencial via bootstrap...")
+                api_key = ""
+        except Exception as e:
+            logger.warning(f"Erro ao validar com chave existente: {e}")
+
+    if not BOOTSTRAP_KEY:
+        logger.error("❌ CRÍTICO: Variável AGENT_BOOTSTRAP_KEY não configurada no arquivo .env!")
+        logger.error("   Adicione AGENT_BOOTSTRAP_KEY=<chave-secreta> ao .env e reinicie o backend.")
+        sys.exit(1)
+
     try:
-        logger.info("Validando host no banco...")
+        logger.info("Validando host no banco com chave bootstrap...")
         resp = requests.get(
             f"{URL_BASE}/hosts/validar-mac",
             params={"mac_address": mac_real},
+            headers=headers_bootstrap,
             timeout=5
-)
+        )
+        if resp.status_code == 401:
+            logger.error("❌ Chave bootstrap rejeitada pelo servidor (401 Unauthorized).")
+            logger.error("   Verifique se AGENT_BOOTSTRAP_KEY no .env corresponde à carregada pelo backend.")
+            sys.exit(1)
         if resp.status_code == 200:
             host_data = resp.json()
             id_host = host_data["id_host"]
             logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
-            
-            # Reescreve JSON como cache (fallback para consultas futuras)
+
+            resp_key = requests.post(
+                f"{URL_RAIZ}/auth/agent-key",
+                json={"id_host": id_host},
+                headers=headers_bootstrap,
+                timeout=5,
+            )
+            resp_key.raise_for_status()
+            api_key = resp_key.json()["api_key"]
+
             with open(ARQUIVO_CONFIG, "w") as f:
                 json.dump({
                     "id_host": id_host,
                     "mac_address": mac_real,
-                    "interface": interface_name
+                    "interface": interface_name,
+                    "api_key": api_key,
                 }, f, indent=2)
-            
+
             return id_host
     except Exception as e:
-        logger.warning(f"Erro ao validar no banco: {e}")
-    
-    # ====== REGISTRA COMO NOVO HOST ======
+        logger.warning(f"Erro ao validar no banco com bootstrap: {e}")
+
     logger.info("Host não encontrado. Registrando como novo...")
-    
+
     nome_comercial_cpu = cpuinfo.get_cpu_info()['brand_raw']
-    
+
     dados_host = {
         "nome": platform.node(),
         "ip": obter_ip_local(),
-        "mac_address": mac_real, 
+        "mac_address": mac_real,
         "sistema_operacional": f"{platform.system()} {platform.release()}",
         "ram_total_gb": round(psutil.virtual_memory().total / (1024 ** 3)),
         "cpu_modelo": str(nome_comercial_cpu),
@@ -183,25 +290,35 @@ def auto_registrar():
         "armazenamento_total_gb": round(psutil.disk_usage('/').total / (1024 ** 3)),
         "gpu_modelo": "N/A"
     }
-    
+
     try:
         resposta = requests.post(
             f"{URL_BASE}/hosts/registrar",
             json=dados_host,
+            headers=headers_bootstrap,
             timeout=5
         )
         resposta.raise_for_status()
-        
+
         novo_id = resposta.json()["id_host"]
-        
-        # Salva arquivo de cache
+
+        resp_key = requests.post(
+            f"{URL_RAIZ}/auth/agent-key",
+            json={"id_host": novo_id},
+            headers=headers_bootstrap,
+            timeout=5,
+        )
+        resp_key.raise_for_status()
+        api_key = resp_key.json()["api_key"]
+
         with open(ARQUIVO_CONFIG, "w") as f:
             json.dump({
                 "id_host": novo_id,
                 "mac_address": mac_real,
-                "interface": interface_name
+                "interface": interface_name,
+                "api_key": api_key,
             }, f, indent=2)
-        
+
         logger.info(f"✓ Host registrado com sucesso! ID: {novo_id}")
         logger.info(f"  Arquivo de cache: {ARQUIVO_CONFIG}")
         return novo_id
@@ -212,17 +329,28 @@ def auto_registrar():
         sys.exit(1)
  
  
-def conectar_websocket(id_host):
+def conectar_websocket(id_host, api_key=None):
+    chave = api_key if api_key is not None else ler_api_key_cache()
     atraso = 1
     while True:
+        conexao = None
         try:
             conexao = websocket.create_connection(
                 f"{URL_WEBSOCKET}?id_host={id_host}",
                 timeout=10,
             )
+            conexao.send(json.dumps({"auth": {"x_agent_key": chave}}))
+            resposta_auth = json.loads(conexao.recv())
+            if resposta_auth.get("status") != "autenticado":
+                raise RuntimeError(resposta_auth.get("mensagem", "WebSocket não autenticado"))
             logger.info(f"WebSocket conectado para o host {id_host}")
             return conexao
-        except (websocket.WebSocketException, OSError) as e:
+        except (websocket.WebSocketException, OSError, ValueError, RuntimeError) as e:
+            if conexao is not None:
+                try:
+                    conexao.close()
+                except (websocket.WebSocketException, OSError):
+                    pass
             logger.warning(f"Falha ao conectar WebSocket: {e}. Nova tentativa em {atraso}s")
             time.sleep(atraso)
             atraso = min(atraso * 2, BACKOFF_MAXIMO_SEGUNDOS)
@@ -237,7 +365,11 @@ def coletar_e_enviar(id_host):
     """
     logger.info(f"Iniciando envio de métricas (a cada {INTERVALO_SEGUNDOS}s)...\n")
     
+    api_key = ler_api_key_cache()
+    headers_http = {"X-Agent-Key": api_key}
     conexao = None
+    ultimo_net_io = psutil.net_io_counters()
+    ultimo_tempo_net = time.monotonic()
     
     while True:
         try:
@@ -246,6 +378,19 @@ def coletar_e_enviar(id_host):
             ram = psutil.virtual_memory()
             disco = psutil.disk_usage('/')
             total_processos = len(psutil.pids())
+
+            # Taxa de transferência de rede (download e upload em kbps)
+            net_io_atual = psutil.net_io_counters()
+            tempo_atual_net = time.monotonic()
+            delta_tempo = max(tempo_atual_net - ultimo_tempo_net, 0.001)
+            delta_bytes_recv = max(net_io_atual.bytes_recv - ultimo_net_io.bytes_recv, 0)
+            delta_bytes_sent = max(net_io_atual.bytes_sent - ultimo_net_io.bytes_sent, 0)
+
+            rede_download_kbps = round((delta_bytes_recv * 8) / (delta_tempo * 1000), 2)
+            rede_upload_kbps = round((delta_bytes_sent * 8) / (delta_tempo * 1000), 2)
+
+            ultimo_net_io = net_io_atual
+            ultimo_tempo_net = tempo_atual_net
             
             # ========== PREPARA E ENVIA ==========
             metricas = [
@@ -269,12 +414,22 @@ def coletar_e_enviar(id_host):
                     "valor": total_processos,
                     "unidade": "quantidade"
                 },
+                {
+                    "tipo_metrica": "rede_download",
+                    "valor": rede_download_kbps,
+                    "unidade": "kbps"
+                },
+                {
+                    "tipo_metrica": "rede_upload",
+                    "valor": rede_upload_kbps,
+                    "unidade": "kbps"
+                },
             ]
 
             batch = {"id_host": id_host, "metricas": metricas}
             while True:
                 if conexao is None:
-                    conexao = conectar_websocket(id_host)
+                    conexao = conectar_websocket(id_host, api_key)
                 try:
                     conexao.send(json.dumps(batch))
                     resposta = json.loads(conexao.recv())
@@ -293,7 +448,9 @@ def coletar_e_enviar(id_host):
                 f"📡 CPU: {cpu_percentual:5.1f}% | "
                 f"RAM: {ram.percent:5.1f}% | "
                 f"Disco: {disco.percent:5.1f}% | "
-                f"Processos: {total_processos:4d}"
+                f"Processos: {total_processos:4d} | "
+                f"↓ {rede_download_kbps:7.1f} kbps | "
+                f"↑ {rede_upload_kbps:7.1f} kbps"
             )
             
         except Exception as e:

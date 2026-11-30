@@ -68,8 +68,60 @@ class SystemModel {
       case 'online': return 'Online';
       case 'warning': return 'Inativo';
       case 'offline': return 'Offline';
+      case 'sem_dados': return 'Sem dados';
       default: return 'Sem dados';
     }
+  }
+
+  // ====== Topologia / Faixas de Utilização ======
+  getUtilizationColor(percent, status = 'online') {
+    if (
+      status === 'offline' ||
+      status === 'sem_dados' ||
+      status === 'unknown' ||
+      percent === null ||
+      percent === undefined ||
+      Number.isNaN(Number(percent))
+    ) {
+      return '#64748b';
+    }
+    const valor = Number(percent);
+    if (valor < 50) return '#10b981';
+    if (valor <= 75) return '#f59e0b';
+    if (valor <= 90) return '#f97316';
+    return '#ef4444';
+  }
+
+  getUtilizationLevel(percent, status = 'online') {
+    if (
+      status === 'offline' ||
+      status === 'sem_dados' ||
+      status === 'unknown' ||
+      percent === null ||
+      percent === undefined ||
+      Number.isNaN(Number(percent))
+    ) {
+      return 'offline';
+    }
+    const valor = Number(percent);
+    if (valor < 50) return 'low';
+    if (valor <= 75) return 'medium';
+    if (valor <= 90) return 'high';
+    return 'critical';
+  }
+
+  formatBandwidth(kbps) {
+    const valor = Number(kbps) || 0;
+    if (valor >= 1000000) {
+      return `${(valor / 1000000).toFixed(2)} Gbps`;
+    }
+    if (valor >= 1000) {
+      return `${(valor / 1000).toFixed(1)} Mbps`;
+    }
+    if (valor >= 10) {
+      return `${Math.round(valor)} Kbps`;
+    }
+    return `${valor.toFixed(1)} Kbps`;
   }
 
   isValid() {
@@ -83,6 +135,25 @@ class SystemModel {
       warning: this.hosts.filter(h => h.status === 'warning').length,
       offline: this.hosts.filter(h => h.status === 'offline').length,
     };
+  }
+
+  // ====== Setores ======
+  getHostsBySetor(idSetor) {
+    if (idSetor === null) {
+      return this.hosts.filter(h => h.id_setor === null || h.id_setor === undefined);
+    }
+    return this.hosts.filter(h => h.id_setor === idSetor);
+  }
+
+  getSetoresResumo(setores) {
+    return setores.map(setor => {
+      const hostsSetor = this.getHostsBySetor(setor.id_setor);
+      return {
+        ...setor,
+        totalHosts: hostsSetor.length,
+        hostsOnline: hostsSetor.filter(h => h.status === 'online').length
+      };
+    });
   }
 }
 
