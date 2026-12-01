@@ -65,6 +65,47 @@ def ler_api_key_cache():
         except Exception:
             pass
     return ""
+
+
+def salvar_config_cache(id_host, mac_address, interface_name, api_key):
+    try:
+        with open(ARQUIVO_CONFIG, "w") as f:
+            json.dump({
+                "id_host": id_host,
+                "mac_address": mac_address,
+                "interface": interface_name,
+                "api_key": api_key,
+            }, f, indent=2)
+    except Exception as e:
+        logger.warning(f"Não foi possível salvar cache em {ARQUIVO_CONFIG}: {e}")
+
+
+def solicitar_nova_agent_key(id_host):
+    if not BOOTSTRAP_KEY:
+        logger.error("AGENT_BOOTSTRAP_KEY não definida no .env para emitir nova chave.")
+        return ""
+    headers_bootstrap = {"X-Admin-Bootstrap-Key": BOOTSTRAP_KEY}
+    resp_key = requests.post(
+        f"{URL_RAIZ}/auth/agent-key",
+        json={"id_host": id_host},
+        headers=headers_bootstrap,
+        timeout=5,
+    )
+    resp_key.raise_for_status()
+    nova_chave = resp_key.json()["api_key"]
+    if os.path.exists(ARQUIVO_CONFIG):
+        try:
+            with open(ARQUIVO_CONFIG, "r") as f:
+                dados = json.load(f)
+        except Exception:
+            dados = {}
+    else:
+        dados = {}
+    dados["id_host"] = id_host
+    dados["api_key"] = nova_chave
+    with open(ARQUIVO_CONFIG, "w") as f:
+        json.dump(dados, f, indent=2)
+    return nova_chave
  
 # ==========================================
 # FUNÇÕES AUXILIARES
@@ -166,6 +207,19 @@ def auto_registrar():
     api_key = ler_api_key_cache()
     headers_bootstrap = {"X-Admin-Bootstrap-Key": BOOTSTRAP_KEY} if BOOTSTRAP_KEY else {}
 
+    # Aguarda a API ficar disponível (evita falha quando iniciado junto com start-backend.ps1)
+    atraso_api = 2
+    while True:
+        try:
+            requests.get(f"{URL_RAIZ}/docs", timeout=3)
+            break
+        except requests.exceptions.ConnectionError:
+            logger.warning(f"API ainda indisponível em {URL_RAIZ}. Aguardando {atraso_api}s...")
+            time.sleep(atraso_api)
+            atraso_api = min(atraso_api * 2, BACKOFF_MAXIMO_SEGUNDOS)
+        except Exception:
+            break
+
     if api_key:
         try:
             logger.info("Validando host no banco com chave existente...")
@@ -179,19 +233,14 @@ def auto_registrar():
                 host_data = resp.json()
                 id_host = host_data["id_host"]
                 logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
-                with open(ARQUIVO_CONFIG, "w") as f:
-                    json.dump({
-                        "id_host": id_host,
-                        "mac_address": mac_real,
-                        "interface": interface_name,
-                        "api_key": api_key,
-                    }, f, indent=2)
+                salvar_config_cache(id_host, mac_real, interface_name, api_key)
                 return id_host
-            elif resp.status_code == 401:
-                logger.warning("Chave local rejeitada (401). Solicitando nova credencial.")
+            else:
+                logger.warning(f"Chave local rejeitada ({resp.status_code}). Solicitando nova credencial.")
                 api_key = ""
         except Exception as e:
             logger.warning(f"Erro ao validar com chave existente: {e}")
+            api_key = ""
 
     try:
         logger.info("Validando host no banco com chave bootstrap...")
@@ -207,23 +256,9 @@ def auto_registrar():
             logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
 
             if BOOTSTRAP_KEY:
-                resp_key = requests.post(
-                    f"{URL_RAIZ}/auth/agent-key",
-                    json={"id_host": id_host},
-                    headers=headers_bootstrap,
-                    timeout=5,
-                )
-                resp_key.raise_for_status()
-                api_key = resp_key.json()["api_key"]
+                api_key = solicitar_nova_agent_key(id_host)
 
-            with open(ARQUIVO_CONFIG, "w") as f:
-                json.dump({
-                    "id_host": id_host,
-                    "mac_address": mac_real,
-                    "interface": interface_name,
-                    "api_key": api_key,
-                }, f, indent=2)
-
+            salvar_config_cache(id_host, mac_real, interface_name, api_key)
             return id_host
     except Exception as e:
         logger.warning(f"Erro ao validar no banco com bootstrap: {e}")
@@ -254,23 +289,8 @@ def auto_registrar():
         resposta.raise_for_status()
 
         novo_id = resposta.json()["id_host"]
-
-        resp_key = requests.post(
-            f"{URL_RAIZ}/auth/agent-key",
-            json={"id_host": novo_id},
-            headers=headers_bootstrap,
-            timeout=5,
-        )
-        resp_key.raise_for_status()
-        api_key = resp_key.json()["api_key"]
-
-        with open(ARQUIVO_CONFIG, "w") as f:
-            json.dump({
-                "id_host": novo_id,
-                "mac_address": mac_real,
-                "interface": interface_name,
-                "api_key": api_key,
-            }, f, indent=2)
+        api_key = solicitar_nova_agent_key(novo_id)
+        salvar_config_cache(novo_id, mac_real, interface_name, api_key)
 
         logger.info(f"✓ Host registrado com sucesso! ID: {novo_id}")
         logger.info(f"  Arquivo de cache: {ARQUIVO_CONFIG}")
@@ -283,11 +303,13 @@ def auto_registrar():
  
  
 def conectar_websocket(id_host, api_key=None):
-    chave = api_key if api_key is not None else ler_api_key_cache()
+    chave = api_key or ler_api_key_cache()
     atraso = 1
     while True:
         conexao = None
         try:
+            if not chave:
+                chave = solicitar_nova_agent_key(id_host)
             conexao = websocket.create_connection(
                 f"{URL_WEBSOCKET}?id_host={id_host}",
                 timeout=10,
@@ -295,7 +317,15 @@ def conectar_websocket(id_host, api_key=None):
             conexao.send(json.dumps({"auth": {"x_agent_key": chave}}))
             resposta_auth = json.loads(conexao.recv())
             if resposta_auth.get("status") != "autenticado":
-                raise RuntimeError(resposta_auth.get("mensagem", "WebSocket não autenticado"))
+                msg_erro = resposta_auth.get("mensagem", "WebSocket não autenticado")
+                if "x_agent_key" in msg_erro:
+                    logger.warning(f"Chave recusada pelo WebSocket ({msg_erro}). Renovando credencial via bootstrap...")
+                    try:
+                        chave = solicitar_nova_agent_key(id_host)
+                        atraso = 1
+                    except Exception as err_key:
+                        logger.warning(f"Não foi possível renovar chave imediatamente: {err_key}")
+                raise RuntimeError(msg_erro)
             logger.info(f"WebSocket conectado para o host {id_host}")
             return conexao
         except (websocket.WebSocketException, OSError, ValueError, RuntimeError) as e:
@@ -318,8 +348,6 @@ def coletar_e_enviar(id_host):
     """
     logger.info(f"Iniciando envio de métricas (a cada {INTERVALO_SEGUNDOS}s)...\n")
     
-    api_key = ler_api_key_cache()
-    headers_http = {"X-Agent-Key": api_key}
     conexao = None
     
     while True:
@@ -357,7 +385,7 @@ def coletar_e_enviar(id_host):
             batch = {"id_host": id_host, "metricas": metricas}
             while True:
                 if conexao is None:
-                    conexao = conectar_websocket(id_host, api_key)
+                    conexao = conectar_websocket(id_host)
                 try:
                     conexao.send(json.dumps(batch))
                     resposta = json.loads(conexao.recv())

@@ -56,10 +56,10 @@ class SystemModel {
   // ====== Status / helpers de cor ======
   getStatusColor(status) {
     switch (status) {
-      case 'online': return 'var(--color-success)';
-      case 'warning': return 'var(--color-warning)';
-      case 'offline': return 'var(--color-danger)';
-      default: return 'var(--color-text-secondary)';
+      case 'online': return 'var(--lime-400)';
+      case 'warning': return 'var(--high-text)';
+      case 'offline': return 'var(--crit-text)';
+      default: return 'var(--text-muted)';
     }
   }
 

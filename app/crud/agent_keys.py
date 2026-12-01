@@ -7,7 +7,7 @@ from app.models.models import AgentKey
 async def criar_agent_key(db: AsyncSession, id_host: int, key_hash: str) -> AgentKey:
     nova_key = AgentKey(id_host=id_host, key_hash=key_hash)
     db.add(nova_key)
-    await db.flush()
+    await db.commit()
     await db.refresh(nova_key)
     return nova_key
 

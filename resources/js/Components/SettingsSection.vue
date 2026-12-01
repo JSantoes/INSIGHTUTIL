@@ -2,6 +2,7 @@
   <div class="settings-section">
     <div class="section-header">
       <div>
+        <span class="eyebrow">// PARÂMETROS DO SISTEMA</span>
         <h2 class="section-title">Configurações</h2>
         <p class="section-description">Personalize as configurações do sistema.</p>
       </div>
@@ -9,7 +10,7 @@
 
     <div class="settings-grid">
       <div class="settings-card card">
-        <h3 class="settings-card-title">Geral</h3>
+        <h3 class="settings-card-title">// GERAL</h3>
         
         <div class="setting-item">
           <div class="setting-info">
@@ -46,7 +47,7 @@
       </div>
 
       <div class="settings-card card">
-        <h3 class="settings-card-title">Monitoramento</h3>
+        <h3 class="settings-card-title">// MONITORAMENTO</h3>
         
         <div class="setting-item">
           <div class="setting-info">
@@ -92,7 +93,7 @@
       </div>
 
       <div class="settings-card card">
-        <h3 class="settings-card-title">Backend</h3>
+        <h3 class="settings-card-title">// BACKEND</h3>
         
         <div class="setting-item">
           <div class="setting-info">
@@ -110,17 +111,19 @@
 
       <!-- Gerenciamento de Setores -->
       <div class="settings-card card">
-        <h3 class="settings-card-title">Gerenciamento de Setores</h3>
+        <h3 class="settings-card-title">// GERENCIAMENTO DE SETORES</h3>
         
         <div class="setores-manager">
           <div class="setores-list">
             <div v-for="setor in setores" :key="setor.id_setor" class="setor-item">
               <div class="setor-info">
-                <strong>{{ setor.nome }}</strong>
+                <div class="setor-title-row">
+                  <strong class="setor-name">{{ setor.nome }}</strong>
+                  <span :class="['badge', setor.ativo ? 'online' : 'crit']">
+                    {{ setor.ativo ? 'Ativo' : 'Inativo' }}
+                  </span>
+                </div>
                 <span v-if="setor.descricao" class="setor-desc">{{ setor.descricao }}</span>
-                <span class="setor-status" :class="setor.ativo ? 'text-success' : 'text-danger'">
-                  {{ setor.ativo ? 'Ativo' : 'Inativo' }}
-                </span>
               </div>
               <div class="setor-actions">
                 <button class="btn btn-secondary btn-sm" @click="editarSetor(setor)">Editar</button>
@@ -132,7 +135,7 @@
           </div>
           
           <div class="setor-form">
-            <h4 class="form-title">{{ formSetor.id_setor ? 'Editar Setor' : 'Novo Setor' }}</h4>
+            <h4 class="form-title">// {{ formSetor.id_setor ? 'EDITAR SETOR' : 'NOVO SETOR' }}</h4>
             <div class="form-group">
               <label>Nome do Setor</label>
               <input type="text" v-model="formSetor.nome" class="setting-input" placeholder="Ex: Financeiro">
@@ -253,74 +256,76 @@ export default {
 
 <style scoped>
 .settings-section {
-  animation: fadeIn 0.3s ease-in-out;
-}
-
-.section-header {
-  margin-bottom: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
 }
 
 .section-title {
-  font-size: 2rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.section-description {
-  color: var(--color-text-secondary);
+  margin-bottom: var(--space-4);
 }
 
 .settings-grid {
   display: grid;
-  gap: 1.5rem;
-  margin-bottom: 2rem;
+  gap: var(--space-16);
 }
 
 .settings-card {
-  padding: 1.5rem;
+  padding: var(--space-20);
 }
 
 .settings-card-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin-bottom: 1.5rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: var(--fs-section-head);
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  margin-bottom: var(--space-14);
+  padding-bottom: var(--space-10);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .setting-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-16);
+  padding: var(--space-12) 0;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .setting-item:last-child {
   border-bottom: none;
+  padding-bottom: 0;
 }
 
 .setting-info {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 
 .setting-label {
-  font-weight: 500;
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
 }
 
 .setting-description {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-kpi-sub);
+  color: var(--text-secondary);
 }
 
 .toggle-switch {
   position: relative;
   display: inline-block;
-  width: 50px;
-  height: 26px;
+  width: 44px;
+  height: 24px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .toggle-switch input {
@@ -336,50 +341,55 @@ export default {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: var(--color-bg-hover);
-  transition: 0.3s;
-  border-radius: 26px;
+  background-color: var(--bg-chip);
+  border: 1px solid var(--border-subtle);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  border-radius: var(--radius-pill);
 }
 
 .toggle-slider:before {
   position: absolute;
   content: "";
-  height: 18px;
-  width: 18px;
-  left: 4px;
-  bottom: 4px;
-  background-color: white;
-  transition: 0.3s;
-  border-radius: 50%;
+  height: var(--space-16);
+  width: var(--space-16);
+  left: 3px;
+  bottom: 3px;
+  background-color: var(--text-muted);
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+  border-radius: var(--radius-dot);
 }
 
 input:checked + .toggle-slider {
-  background-color: var(--color-primary);
+  background-color: var(--lime-bg-active);
+  border-color: var(--lime-border);
 }
 
 input:checked + .toggle-slider:before {
-  transform: translateX(24px);
+  transform: translateX(20px);
+  background-color: var(--lime-400);
 }
 
 .setting-select,
 .setting-input {
-  padding: 0.5rem 0.75rem;
-  background-color: var(--color-bg-hover);
-  border: 1px solid var(--color-border);
-  border-radius: 0.375rem;
-  color: var(--color-text-primary);
-  font-size: 0.9375rem;
+  padding: var(--space-8) var(--space-12);
+  background-color: var(--bg-code);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
   min-width: 150px;
+  outline: none;
+  transition: border-color var(--transition-fast);
 }
 
 .setting-select:focus,
 .setting-input:focus {
-  outline: none;
-  border-color: var(--color-primary);
+  border-color: var(--lime-border);
 }
 
 .setting-input[type="number"] {
-  width: 80px;
+  width: 90px;
 }
 
 .setting-input[type="text"] {
@@ -389,19 +399,19 @@ input:checked + .toggle-slider:before {
 
 .settings-actions {
   display: flex;
-  gap: 1rem;
+  gap: var(--space-10);
 }
 
 .setores-manager {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--space-18);
 }
 
 .setores-list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-8);
   max-height: 300px;
   overflow-y: auto;
 }
@@ -410,50 +420,75 @@ input:checked + .toggle-slider:before {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.75rem;
-  background-color: var(--color-bg-hover);
-  border-radius: 0.375rem;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-14);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
 }
 
 .setor-info {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+}
+
+.setor-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.setor-name {
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  color: var(--text-primary);
 }
 
 .setor-desc {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-kpi-sub);
+  color: var(--text-secondary);
 }
-
-.setor-status {
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.text-success { color: var(--color-success); }
-.text-danger { color: var(--color-danger); }
 
 .setor-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 .setor-form {
-  padding-top: 1rem;
-  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-12);
+}
+
+.form-title {
+  font-family: var(--font-mono);
+  font-size: var(--fs-section-head);
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
 }
 
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-6);
+}
+
+.form-group label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-label);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
 }
 
 .form-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 </style>

@@ -55,6 +55,8 @@ async def validar_mac(
     host = await crud_hosts.get_host_by_mac(db, mac_address)
     if not host:
         raise HTTPException(status_code=404, detail="Host não encontrado")
+    if isinstance(auth_cred, AgentKey) and auth_cred.id_host != host.id_host:
+        raise HTTPException(status_code=401, detail="X-Agent-Key não pertence a este host")
     return {
         "id_host": host.id_host,
         "nome": host.nome,

@@ -2,24 +2,25 @@
   <div class="monitoring-section">
     <div class="section-header">
       <div>
+        <span class="eyebrow">// TELEMETRIA DE AGENTES</span>
         <h2 class="section-title">Monitoramento de Agentes</h2>
         <p class="section-description">Acompanhe em tempo real os hosts monitorados pelos agentes InsightUtil.</p>
       </div>
 
       <div class="section-actions">
         <div class="status-pills">
-          <span class="status-pill online">{{ summary.online }} online</span>
-          <span class="status-pill warning">{{ summary.warning }} inativos</span>
-          <span class="status-pill offline">{{ summary.offline }} offline</span>
+          <span class="badge online">{{ summary.online }} online</span>
+          <span class="badge warning">{{ summary.warning }} inativos</span>
+          <span class="badge offline">{{ summary.offline }} offline</span>
         </div>
 
         <button
           :class="['btn', autoRefresh ? 'btn-primary' : 'btn-secondary']"
           @click="toggleAutoRefresh"
         >
-          <svg :class="['icon', { spin: autoRefresh }]" width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M1 4v6h6M23 20v-6h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg :class="['icon', { spin: autoRefresh }]" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M1 4v6h6M23 20v-6h-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
           {{ autoRefresh ? 'Auto Refresh' : 'Manual' }}
         </button>
@@ -34,8 +35,8 @@
 
     <!-- Estado vazio: nenhum agente registrado -->
     <div v-else-if="hosts.length === 0" class="empty-state card">
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="1.5"/>
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <h3>Nenhum agente registrado</h3>
       <p>Execute o agente (<code>agenteV0.2.py</code>) nas máquinas que deseja monitorar.</p>
@@ -43,7 +44,7 @@
 
     <template v-else>
       <!-- Resumo geral -->
-      <div class="metrics-grid">
+      <div class="metrics-grid summary-grid">
         <MetricCard
           title="Agentes Ativos"
           :value="summary.online"
@@ -67,7 +68,7 @@
       <!-- Lista de agentes (hosts) -->
       <div class="detail-section">
         <div class="section-flex-header">
-          <h3 class="detail-title">Hosts Monitorados</h3>
+          <h3 class="detail-title">// HOSTS MONITORADOS</h3>
           <select v-model="filtroSetor" class="setting-select">
             <option value="">Todos os setores</option>
             <option value="sem_setor">Sem setor atribuído</option>
@@ -86,10 +87,10 @@
                 <h4 class="host-name">{{ host.nome }}</h4>
                 <div class="host-meta">
                   <span class="host-ip">{{ host.ip }}</span>
-                  <span v-if="host.id_setor" class="host-setor-badge">{{ nomeSetor(host.id_setor) }}</span>
+                  <span v-if="host.id_setor" class="badge med host-setor-badge">{{ nomeSetor(host.id_setor) }}</span>
                 </div>
               </div>
-              <span :class="['host-status-badge', host.status]">
+              <span :class="['badge', 'host-status-badge', host.status]">
                 <span class="status-dot" :style="{ backgroundColor: statusColor(host.status) }"></span>
                 {{ statusText(host.status) }}
               </span>
@@ -120,7 +121,7 @@
 
       <!-- Detalhes do host selecionado -->
       <div v-if="selectedHost" class="detail-section">
-        <h3 class="detail-title">Detalhes — {{ selectedHost.nome }}</h3>
+        <h3 class="detail-title">// DETALHES — {{ selectedHost.nome }}</h3>
 
         <div class="metrics-grid">
           <MetricCard
@@ -151,31 +152,34 @@
 
         <!-- Hardware do host (cadastro) -->
         <div class="detail-section">
-          <h4 class="detail-subtitle">Hardware do Agente</h4>
-          <div class="host-details card">
+          <div class="panel-header-row">
+            <span class="status-dot-glow"></span>
+            <h4 class="detail-subtitle">HARDWARE DO AGENTE</h4>
+          </div>
+          <div class="host-details panel">
             <div class="detail-item">
               <span class="detail-label">Sistema Operacional:</span>
-              <span class="detail-value">{{ selectedHost.sistema_operacional }}</span>
+              <span class="detail-value font-mono">{{ selectedHost.sistema_operacional }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">CPU:</span>
-              <span class="detail-value">{{ selectedHost.cpu_modelo }} ({{ selectedHost.cpu_nucleos }} núcleos)</span>
+              <span class="detail-value font-mono">{{ selectedHost.cpu_modelo }} ({{ selectedHost.cpu_nucleos }} núcleos)</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">RAM Total:</span>
-              <span class="detail-value">{{ selectedHost.ram_total_gb }} GB</span>
+              <span class="detail-value font-mono">{{ selectedHost.ram_total_gb }} GB</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Armazenamento Total:</span>
-              <span class="detail-value">{{ selectedHost.armazenamento_total_gb }} GB</span>
+              <span class="detail-value font-mono">{{ selectedHost.armazenamento_total_gb }} GB</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">MAC Address:</span>
-              <span class="detail-value">{{ selectedHost.mac_address }}</span>
+              <span class="detail-value font-mono">{{ selectedHost.mac_address }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">ID do Host:</span>
-              <span class="detail-value">#{{ selectedHost.id_host }}</span>
+              <span class="detail-value font-mono">#{{ selectedHost.id_host }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">Setor:</span>
@@ -195,8 +199,11 @@
 
         <!-- Uso de recursos (barras) -->
         <div class="detail-section">
-          <h4 class="detail-subtitle">Uso de Recursos</h4>
-          <div class="resource-bars card">
+          <div class="panel-header-row">
+            <span class="status-dot-glow"></span>
+            <h4 class="detail-subtitle">USO DE RECURSOS</h4>
+          </div>
+          <div class="resource-bars panel">
             <div class="resource-item">
               <div class="resource-header">
                 <span class="resource-label">CPU</span>
@@ -377,9 +384,9 @@ export default {
       return `há ${hr}h`;
     },
     colorByUsage(percent, warnThreshold, critThreshold) {
-      if (percent < warnThreshold) return 'var(--color-success)';
-      if (percent < critThreshold) return 'var(--color-warning)';
-      return 'var(--color-danger)';
+      if (percent < warnThreshold) return 'var(--lime-500)';
+      if (percent < critThreshold) return 'var(--high-text)';
+      return 'var(--crit-text)';
     }
   }
 }
@@ -387,71 +394,44 @@ export default {
 
 <style scoped>
 .monitoring-section {
-  animation: fadeIn 0.3s ease-in-out;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
 }
 
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 2rem;
-  gap: 1rem;
+  gap: var(--space-16);
   flex-wrap: wrap;
 }
 
 .section-title {
-  font-size: 2rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.section-description {
-  color: var(--color-text-secondary);
+  margin-bottom: var(--space-4);
 }
 
 .section-actions {
   display: flex;
-  gap: 1rem;
+  gap: var(--space-10);
   align-items: center;
   flex-wrap: wrap;
 }
 
 .status-pills {
   display: flex;
-  gap: 0.5rem;
-}
-
-.status-pill {
-  padding: 0.25rem 0.75rem;
-  border-radius: 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.status-pill.online {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: var(--color-success);
-}
-
-.status-pill.warning {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: var(--color-warning);
-}
-
-.status-pill.offline {
-  background-color: rgba(239, 68, 68, 0.15);
-  color: var(--color-danger);
-}
-
-.icon {
-  margin-right: 0.5rem;
+  gap: var(--space-6);
+  flex-wrap: wrap;
 }
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 1.5rem;
-  margin-bottom: 2rem;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-14);
+}
+
+.summary-grid {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 /* Estados de carregamento e vazio */
@@ -461,272 +441,286 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 4rem 2rem;
+  padding: var(--space-32) var(--space-24);
   text-align: center;
-  gap: 1rem;
-  color: var(--color-text-secondary);
+  gap: var(--space-12);
+  color: var(--text-secondary);
+}
+
+.empty-state {
+  border-style: dashed;
+  opacity: 0.68;
 }
 
 .empty-state svg {
-  color: var(--color-text-secondary);
-  opacity: 0.5;
+  color: var(--text-muted);
 }
 
 .empty-state h3 {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.empty-state code {
-  background-color: var(--color-bg-hover);
-  padding: 0.15rem 0.4rem;
-  border-radius: 0.25rem;
-  font-size: 0.875rem;
+  font-family: var(--font-sans);
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
 }
 
 .spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid var(--color-bg-hover);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
+  width: var(--space-28);
+  height: var(--space-28);
+  border: 2px solid var(--border-card);
+  border-top-color: var(--lime-400);
+  border-radius: var(--radius-dot);
+  animation: spin 0.7s linear infinite;
 }
 
 .detail-section {
-  margin-bottom: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
 }
 
 .detail-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-section-head);
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+}
+
+.panel-header-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
 .detail-subtitle {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-section-head);
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
 }
 
 .section-flex-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
+  gap: var(--space-12);
+  flex-wrap: wrap;
 }
 
-.section-flex-header .detail-title {
-  margin-bottom: 0;
+.setting-select {
+  padding: var(--space-6) var(--space-12);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-topbar-meta);
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.setting-select:focus {
+  border-color: var(--lime-border);
 }
 
 /* Grid de hosts */
 .hosts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-14);
 }
 
 .host-card {
-  padding: 1.5rem;
+  padding: var(--space-18) var(--space-20);
   cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease;
-  border: 2px solid var(--color-border);
+  border: 1px solid var(--border-card);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
 .host-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--color-primary);
+  border-color: var(--border-card-hover);
+  background-color: var(--bg-card-hover);
 }
 
 .host-card.selected {
-  border-color: var(--color-primary);
-  background-color: rgba(59, 130, 246, 0.05);
+  border-color: var(--lime-border);
+  border-left: 3px solid var(--lime-500);
+  background-color: var(--bg-card-hover);
 }
 
 .host-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 1rem;
+  gap: var(--space-10);
+  margin-bottom: var(--space-14);
 }
 
 .host-info {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 
 .host-name {
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
 }
 
 .host-meta {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .host-ip {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-}
-
-.host-setor-badge {
-  font-size: 0.7rem;
-  padding: 0.1rem 0.4rem;
-  background-color: rgba(59, 130, 246, 0.1);
-  color: #3b82f6;
-  border-radius: 0.25rem;
-  border: 1px solid rgba(59, 130, 246, 0.2);
-}
-
-.host-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.25rem 0.6rem;
-  border-radius: 0.375rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  background-color: var(--color-bg-hover);
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-sub);
+  color: var(--text-secondary);
 }
 
 .host-status-badge .status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.host-status-badge.online {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: var(--color-success);
-}
-
-.host-status-badge.warning {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: var(--color-warning);
-}
-
-.host-status-badge.offline {
-  background-color: rgba(239, 68, 68, 0.15);
-  color: var(--color-danger);
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-dot);
 }
 
 .host-status-badge.unknown {
-  background-color: var(--color-bg-hover);
-  color: var(--color-text-secondary);
+  background-color: var(--bg-chip);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
 }
 
 .host-metrics-mini {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-10);
+  margin-bottom: var(--space-12);
+  padding: var(--space-10) 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .mini-metric {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: var(--space-2);
 }
 
 .mini-label {
-  font-size: 0.75rem;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-label);
+  color: var(--text-muted);
   text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
 }
 
 .mini-value {
-  font-size: 1rem;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
 }
 
 .host-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.75rem;
-  color: var(--color-text-secondary);
-}
-
-.host-mac {
-  font-family: monospace;
-}
-
-.host-last-seen {
-  font-weight: 500;
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-sub);
+  color: var(--text-muted);
 }
 
 /* Detalhes do host */
 .host-details {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1rem;
-  padding: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-16);
+  padding: var(--space-18) var(--space-20);
 }
 
 .detail-item {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 
 .detail-label {
-  font-size: 0.8125rem;
-  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-label);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
 }
 
 .detail-value {
-  font-weight: 500;
+  font-size: var(--fs-body);
+  color: var(--text-primary);
 }
 
 /* Barras de recursos */
 .resource-bars {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  padding: 1.5rem;
+  gap: var(--space-16);
+  padding: var(--space-18) var(--space-20);
 }
 
 .resource-item {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-6);
 }
 
 .resource-header {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-progress-lbl);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
 }
 
 .resource-label {
-  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .resource-value {
-  font-weight: 600;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
 }
 
 .progress-bar {
-  height: 8px;
-  background-color: var(--color-bg-hover);
-  border-radius: 4px;
+  height: var(--progress-height);
+  background-color: var(--bg-progress);
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  transition: width 0.3s ease;
+  border-radius: var(--radius-pill);
+  transition: width var(--transition-progress);
+}
+
+@media (max-width: 920px) {
+  .metrics-grid,
+  .summary-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .metrics-grid,
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
