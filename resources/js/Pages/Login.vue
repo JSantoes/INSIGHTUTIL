@@ -14,7 +14,6 @@
         <div class="login-header">
           <span class="eyebrow">// AUTENTICAÇÃO</span>
           <div class="logo">
-            <span class="logo-bracket">[m]</span>
             <span class="logo-text">InsightUtil</span><span class="cursor-blink">_</span>
           </div>
           <p class="login-subtitle">Acesse o painel de monitoramento</p>
@@ -146,11 +145,6 @@ export default {
   letter-spacing: var(--ls-tight);
   color: var(--text-primary);
   margin-bottom: var(--space-6);
-}
-
-.logo-bracket {
-  color: var(--lime-400);
-  margin-right: var(--space-8);
 }
 
 .logo-text {

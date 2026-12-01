@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const isProd = env.ENV === 'production';
   const rawHost = isProd ? env.PROD_HOST_IP : env.DEV_HOST_IP;
   const backendHost = (!rawHost || rawHost === '0.0.0.0') ? '127.0.0.1' : rawHost;
+  const apiPort = env.API_PORT || '8000';
 
   return {
     plugins: [vue()],

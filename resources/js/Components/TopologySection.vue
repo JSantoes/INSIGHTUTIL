@@ -1475,8 +1475,9 @@ export default {
 }
 
 .switch-btn.active {
-  background-color: var(--color-primary);
-  color: #ffffff;
+  background-color: var(--lime-bg-active, rgba(132, 204, 22, 0.14));
+  color: var(--lime-400, #a3e635);
+  box-shadow: inset 0 0 0 1px var(--lime-border, rgba(132, 204, 22, 0.48));
 }
 
 .zoom-controls {

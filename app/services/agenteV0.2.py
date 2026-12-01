@@ -246,19 +246,6 @@ def auto_registrar():
     api_key = ler_api_key_cache()
     headers_bootstrap = {"X-Admin-Bootstrap-Key": BOOTSTRAP_KEY} if BOOTSTRAP_KEY else {}
 
-    # Aguarda a API ficar disponível (evita falha quando iniciado junto com start-backend.ps1)
-    atraso_api = 2
-    while True:
-        try:
-            requests.get(f"{URL_RAIZ}/docs", timeout=3)
-            break
-        except requests.exceptions.ConnectionError:
-            logger.warning(f"API ainda indisponível em {URL_RAIZ}. Aguardando {atraso_api}s...")
-            time.sleep(atraso_api)
-            atraso_api = min(atraso_api * 2, BACKOFF_MAXIMO_SEGUNDOS)
-        except Exception:
-            break
-
     if api_key:
         try:
             logger.info("Validando host no banco com chave existente...")
@@ -275,11 +262,16 @@ def auto_registrar():
                 salvar_config_cache(id_host, mac_real, interface_name, api_key)
                 return id_host
             else:
-                logger.warning(f"Chave local rejeitada ({resp.status_code}). Solicitando nova credencial.")
+                logger.warning(f"Chave local rejeitada ({resp.status_code}). Solicitando nova credencial via bootstrap...")
                 api_key = ""
         except Exception as e:
             logger.warning(f"Erro ao validar com chave existente: {e}")
             api_key = ""
+
+    if not BOOTSTRAP_KEY:
+        logger.error("❌ CRÍTICO: Variável AGENT_BOOTSTRAP_KEY não configurada no arquivo .env!")
+        logger.error("   Adicione AGENT_BOOTSTRAP_KEY=<chave-secreta> ao .env e reinicie o backend.")
+        sys.exit(1)
 
     try:
         logger.info("Validando host no banco com chave bootstrap...")
@@ -298,9 +290,7 @@ def auto_registrar():
             id_host = host_data["id_host"]
             logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
 
-            if BOOTSTRAP_KEY:
-                api_key = solicitar_nova_agent_key(id_host)
-
+            api_key = solicitar_nova_agent_key(id_host)
             salvar_config_cache(id_host, mac_real, interface_name, api_key)
             return id_host
     except Exception as e:

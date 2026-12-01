@@ -9,7 +9,6 @@
         </div>
 
         <div class="logo">
-          <span class="logo-bracket">[m]</span>
           <span class="logo-text">InsightUtil</span><span class="cursor-blink">_</span>
         </div>
 
@@ -117,11 +116,6 @@ export default {
   font-size: var(--fs-brand);
   font-weight: var(--fw-bold);
   color: var(--text-primary);
-}
-
-.logo-bracket {
-  color: var(--lime-400);
-  margin-right: var(--space-6);
 }
 
 .logo-text {
