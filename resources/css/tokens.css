@@ -1,0 +1,146 @@
+/* ==========================================================================
+   Design System Tokens — "Terminal Dark" (Hardware Advisor & Inspector)
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     1. Tipografia
+     ------------------------------------------------------------------------ */
+  --font-sans: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+
+  /* Tamanhos tipográficos */
+  --fs-entity-title: 30px;
+  --fs-kpi-value:    28px;
+  --fs-card-title:   16px;
+  --fs-body:         14px;
+  --fs-nav:          14px;
+  --fs-brand:        14px;
+  --fs-section-head: 12.5px;
+  --fs-btn:          12.5px;
+  --fs-code:         12.5px;
+  --fs-topbar-meta:  12px;
+  --fs-eyebrow:      12px;
+  --fs-kpi-sub:      12px;
+  --fs-severity-tag: 12px;
+  --fs-sidebar-meta: 12px;
+  --fs-kpi-label:    11.5px;
+  --fs-progress-lbl: 11.5px;
+  --fs-badge:        11px;
+
+  /* Pesos */
+  --fw-regular:  400;
+  --fw-semibold: 600;
+  --fw-bold:     700;
+
+  /* Entrelinhas e espaçamento entre letras */
+  --lh-base:  1.5;
+  --lh-code:  1.55;
+  --lh-tight: 1.2;
+
+  --ls-tight:   -0.02em;
+  --ls-wide:     0.04em;
+  --ls-eyebrow:  0.05em;
+
+  /* ------------------------------------------------------------------------
+     2. Cores — Superfícies, Bordas, Acento, Texto e Severidades
+     ------------------------------------------------------------------------ */
+  /* Superfícies */
+  --bg-body:        #0a0d10;
+  --bg-window:      #0d1115;
+  --bg-topbar:      #0b0e12;
+  --bg-card:        #12171d;
+  --bg-card-hover:  #161c24;
+  --bg-panel:       #10141a;
+  --bg-chip:        #11161c;
+  --bg-code:        #0b0e12;
+  --bg-progress:    #1c2430;
+  --bg-nav-hover:   rgba(255, 255, 255, 0.03);
+
+  /* Bordas */
+  --border-subtle:     #1f2732;
+  --border-card:       #232c38;
+  --border-card-hover: #2e3a4a;
+
+  /* Acento primário (verde terminal) */
+  --lime-400:          #a3e635;
+  --lime-500:          #84cc16;
+  --lime-600:          #65a30d;
+  --lime-bg:           rgba(132, 204, 22, 0.11);
+  --lime-bg-active:    rgba(132, 204, 22, 0.14);
+  --lime-bg-hover:     rgba(132, 204, 22, 0.20);
+  --lime-border:       rgba(132, 204, 22, 0.48);
+
+  /* Texto */
+  --text-primary:     #f3f4f6;
+  --text-description: #d1d5db;
+  --text-secondary:   #9ca3af;
+  --text-muted:       #6b7280;
+
+  /* Severidades: fundo translúcido + borda sólida + texto */
+  --crit-bg: rgba(127, 29, 29, 0.24);  --crit-border: #991b1b;  --crit-text: #f87171;
+  --high-bg: rgba(120, 53, 15, 0.24);  --high-border: #92400e;  --high-text: #fbbf24;
+  --med-bg:  rgba(12, 74, 110, 0.24);  --med-border:  #0369a1;  --med-text:  #38bdf8;
+  --low-bg:  rgba(54, 83, 20, 0.20);   --low-border:  #4d7c0f;  --low-text:  #a3e635;
+
+  /* Dots de janela */
+  --dot-close:    #ff5f56;
+  --dot-minimize: #ffbd2e;
+  --dot-maximize: #27c93f;
+
+  /* Efeitos permitidos */
+  --shadow-status-dot: 0 0 8px rgba(163, 230, 53, 0.65);
+
+  /* ------------------------------------------------------------------------
+     3. Espaçamento, Raios e Layout
+     ------------------------------------------------------------------------ */
+  --space-2:  2px;
+  --space-4:  4px;
+  --space-6:  6px;
+  --space-8:  8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-32: 32px;
+  --space-38: 38px;
+  --space-56: 56px;
+
+  /* Raios de borda */
+  --radius-chip:    4px;
+  --radius-control: 6px;
+  --radius-card:    8px;
+  --radius-pill:    999px;
+  --radius-dot:     50%;
+
+  /* Dimensões de layout */
+  --topbar-height:    54px;
+  --sidebar-width:    185px;
+  --container-max-w:  1240px;
+  --progress-height:  7px;
+
+  /* ------------------------------------------------------------------------
+     4. Interação e Movimento
+     ------------------------------------------------------------------------ */
+  --transition-fast:     0.15s ease;
+  --transition-progress: 0.35s ease;
+
+  /* ------------------------------------------------------------------------
+     5. Mapeamento Semântico / Compatibilidade Legada
+     ------------------------------------------------------------------------ */
+  --color-primary:        var(--lime-500);
+  --color-secondary:      var(--med-text);
+  --color-success:        var(--lime-500);
+  --color-warning:        var(--high-text);
+  --color-danger:         var(--crit-text);
+  --color-bg-dark:        var(--bg-body);
+  --color-bg-card:        var(--bg-card);
+  --color-bg-hover:       var(--bg-card-hover);
+  --color-text-primary:   var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-border:         var(--border-card);
+}

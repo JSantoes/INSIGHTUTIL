@@ -9,9 +9,7 @@
       />
       
       <main class="dashboard-content">
-        <div class="container">
-          <component :is="currentComponent"></component>
-        </div>
+        <component :is="currentComponent"></component>
       </main>
     </div>
   </div>
@@ -65,24 +63,33 @@ export default {
 <style scoped>
 .dashboard {
   min-height: 100vh;
-  background-color: var(--color-bg-dark);
+  background-color: var(--bg-body);
 }
 
 .dashboard-layout {
-  display: flex;
+  max-width: var(--container-max-w);
+  margin: 0 auto;
+  padding: var(--space-32) var(--space-28) var(--space-56);
+  display: grid;
+  grid-template-columns: var(--sidebar-width) 1fr;
+  gap: var(--space-38);
+  align-items: start;
 }
 
 .dashboard-content {
-  flex: 1;
-  margin-left: 256px;
-  padding: 2rem 1.5rem;
-  min-height: calc(100vh - 4rem);
-  transition: margin-left 0.3s ease;
+  min-width: 0;
 }
 
-@media (max-width: 1024px) {
-  .dashboard-content {
-    margin-left: 0;
+@media (max-width: 920px) {
+  .dashboard-layout {
+    grid-template-columns: 1fr;
+    gap: var(--space-24);
+  }
+}
+
+@media (max-width: 540px) {
+  .dashboard-layout {
+    padding: var(--space-20) var(--space-16) var(--space-32);
   }
 }
 </style>

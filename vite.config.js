@@ -5,8 +5,8 @@ import path from 'path';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const isProd = env.ENV === 'production';
-  const backendHost = (isProd ? env.PROD_HOST_IP : env.DEV_HOST_IP) || 'localhost';
-  const apiPort = env.API_PORT || '8000';
+  const rawHost = isProd ? env.PROD_HOST_IP : env.DEV_HOST_IP;
+  const backendHost = (!rawHost || rawHost === '0.0.0.0') ? '127.0.0.1' : rawHost;
 
   return {
     plugins: [vue()],
