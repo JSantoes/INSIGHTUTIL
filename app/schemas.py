@@ -10,21 +10,55 @@ from app.models.enums import (
     AlertaStatusEnum,
 )
 # ==========================================
-# SCHEMAS PARA SETORES
+# SCHEMAS PARA SETORES (COM CIDR BLOCK)
 # ==========================================
+class SetorCidrInfo(BaseModel):
+    cidr_block: str
+    rede: str
+    mascara: str
+    prefixo: int
+    primeiro_ip: str
+    ultimo_ip: str
+    broadcast: str
+    hosts_utilizaveis: int
+    capacidade_solicitada: Optional[int] = None
+
+
+class SetorCidrPreviewRequest(BaseModel):
+    cidr_block: Optional[str] = Field(None, max_length=43)
+    ip_base: Optional[str] = Field(None, max_length=45)
+    quantidade_dispositivos: Optional[int] = Field(None, ge=1, le=65534)
+
+
 class SetorCreate(BaseModel):
     nome: str = Field(..., min_length=1, max_length=100)
     descricao: Optional[str] = Field(None, max_length=255)
+    cidr_block: Optional[str] = Field(None, max_length=43)
+    ip_base: Optional[str] = Field(None, max_length=45)
+    quantidade_dispositivos: Optional[int] = Field(None, ge=1, le=65534)
+
 
 class SetorUpdate(BaseModel):
     nome: Optional[str] = Field(None, min_length=1, max_length=100)
     descricao: Optional[str] = Field(None, max_length=255)
     ativo: Optional[bool] = None
+    cidr_block: Optional[str] = Field(None, max_length=43)
+    ip_base: Optional[str] = Field(None, max_length=45)
+    quantidade_dispositivos: Optional[int] = Field(None, ge=1, le=65534)
+    limpar_cidr: Optional[bool] = False
 
-class SetorResponse(SetorCreate):
+
+class SetorResponse(BaseModel):
     id_setor: int
+    nome: str
+    descricao: Optional[str] = None
     ativo: bool
     criado_em: datetime
+    cidr_block: Optional[str] = None
+    capacidade_hosts: Optional[int] = None
+    cidr_info: Optional[SetorCidrInfo] = None
+    total_hosts: int = 0
+    hosts_sincronizados: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -282,3 +316,201 @@ class TopologiaResponse(BaseModel):
     resumo: TopologiaResumo
     nodes: list[TopologiaNode]
     edges: list[TopologiaEdge]
+
+
+# ==========================================
+# SCHEMAS PARA ALERTAS ENRIQUECIDOS
+# ==========================================
+class AlertaStatusUpdate(BaseModel):
+    status: AlertaStatusEnum
+
+
+class AlertaDetalhadoResponse(BaseModel):
+    id_alerta: int
+    id_host: int
+    host_nome: str
+    host_ip: str
+    id_setor: Optional[int] = None
+    setor_nome: Optional[str] = None
+    tipo_metrica: TipoMetricaEnum
+    nivel: AlertaNivelEnum
+    descricao: str
+    valor_disparo: Optional[float] = None
+    status: AlertaStatusEnum
+    criado_em: datetime
+    resolvido_em: Optional[datetime] = None
+    lido: bool = False
+
+
+class AlertaResumoResponse(BaseModel):
+    total_ativos: int
+    criticos: int
+    avisos: int
+    info: int
+    nao_lidos: int
+    recentes: list[AlertaDetalhadoResponse]
+
+
+# ==========================================
+# SCHEMAS PARA DOMÍNIOS BLOQUEADOS
+# ==========================================
+class DominioBloqueadoCreate(BaseModel):
+    dominio: str = Field(..., min_length=3, max_length=255)
+    motivo: Optional[str] = Field(None, max_length=255)
+    id_setor: Optional[int] = None
+
+
+class DominioBloqueadoUpdate(BaseModel):
+    motivo: Optional[str] = Field(None, max_length=255)
+    id_setor: Optional[int] = None
+    ativo: Optional[bool] = None
+
+
+class DominioBloqueadoResponse(BaseModel):
+    id_dominio: int
+    dominio: str
+    motivo: Optional[str] = None
+    id_setor: Optional[int] = None
+    setor_nome: Optional[str] = None
+    ativo: bool
+    criado_em: datetime
+    criado_por: Optional[int] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# ==========================================
+# SCHEMAS PARA RELATÓRIOS
+# ==========================================
+class MetricaEstatistica(BaseModel):
+    media: float = 0.0
+    maximo: float = 0.0
+    minimo: float = 0.0
+    ultimo: float = 0.0
+    amostras: int = 0
+
+
+class RelatorioInfraHostItem(BaseModel):
+    id_host: int
+    nome: str
+    ip: str
+    mac_address: Optional[str] = None
+    sistema_operacional: str
+    id_setor: Optional[int] = None
+    setor_nome: Optional[str] = None
+    status: Literal["online", "warning", "offline", "sem_dados"]
+    ws_conectado: bool
+    ultima_coleta: Optional[datetime] = None
+    cpu_nucleos: int
+    ram_total_gb: int
+    armazenamento_total_gb: int
+    metricas: dict[str, MetricaEstatistica]
+    alertas_total: int = 0
+    alertas_criticos: int = 0
+    alertas_avisos: int = 0
+
+
+class RelatorioInfraResumo(BaseModel):
+    periodo: str
+    desde: datetime
+    ate: datetime
+    total_hosts: int
+    hosts_online: int
+    hosts_warning: int
+    hosts_offline: int
+    total_alertas: int
+    alertas_criticos: int
+    alertas_avisos: int
+    medias_globais: dict[str, float]
+    picos_globais: dict[str, float]
+
+
+class RelatorioInfraResponse(BaseModel):
+    resumo: RelatorioInfraResumo
+    metricas_filtradas: list[str]
+    hosts: list[RelatorioInfraHostItem]
+    alertas: list[AlertaDetalhadoResponse]
+
+
+class QuedaRedeItem(BaseModel):
+    id_host: int
+    host_nome: str
+    host_ip: str
+    setor_nome: Optional[str] = None
+    inicio: datetime
+    fim: datetime
+    duracao_segundos: int
+
+
+class RelatorioRedeHostItem(BaseModel):
+    id_host: int
+    nome: str
+    ip: str
+    setor_nome: Optional[str] = None
+    status: Literal["online", "warning", "offline", "sem_dados"]
+    ws_conectado: bool
+    ultima_coleta: Optional[datetime] = None
+    tempo_offline_segundos: Optional[int] = None
+    download_media_kbps: float = 0.0
+    download_max_kbps: float = 0.0
+    upload_media_kbps: float = 0.0
+    upload_max_kbps: float = 0.0
+    quedas_detectadas: int = 0
+
+
+class RelatorioRedeResumo(BaseModel):
+    periodo: str
+    desde: datetime
+    ate: datetime
+    total_hosts: int
+    dispositivos_offline: int
+    total_quedas_rede: int
+    download_media_kbps: float
+    download_pico_kbps: float
+    upload_media_kbps: float
+    upload_pico_kbps: float
+    dominios_bloqueados_ativos: int
+
+
+class RelatorioRedeResponse(BaseModel):
+    resumo: RelatorioRedeResumo
+    hosts: list[RelatorioRedeHostItem]
+    quedas: list[QuedaRedeItem]
+    dispositivos_offline: list[RelatorioRedeHostItem]
+
+
+class RelatorioSetorItem(BaseModel):
+    id_setor: Optional[int] = None
+    nome: str
+    descricao: Optional[str] = None
+    cidr_block: Optional[str] = None
+    capacidade_hosts: Optional[int] = None
+    ativo: bool = True
+    total_hosts: int = 0
+    hosts_online: int = 0
+    hosts_warning: int = 0
+    hosts_offline: int = 0
+    total_alertas: int = 0
+    alertas_ativos: int = 0
+    alertas_criticos: int = 0
+    alertas_avisos: int = 0
+    taxa_incidentes_por_host: float = 0.0
+    telemetria: dict[str, MetricaEstatistica]
+
+
+class RelatorioSetoresResumo(BaseModel):
+    periodo: str
+    desde: datetime
+    ate: datetime
+    total_setores: int
+    total_hosts: int
+    total_offline: int
+    total_incidentes: int
+    setor_mais_incidentes: Optional[str] = None
+    setor_mais_offline: Optional[str] = None
+
+
+class RelatorioSetoresResponse(BaseModel):
+    resumo: RelatorioSetoresResumo
+    metricas_filtradas: list[str]
+    setores: list[RelatorioSetorItem]

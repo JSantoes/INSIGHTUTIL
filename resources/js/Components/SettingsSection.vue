@@ -4,265 +4,960 @@
       <div>
         <span class="eyebrow">// PARÂMETROS DO SISTEMA</span>
         <h2 class="section-title">Configurações</h2>
-        <p class="section-description">Personalize as configurações do sistema.</p>
+        <p class="section-description">
+          Personalize o monitoramento, gerencie setores com faixa CIDR Block e bloqueie domínios na rede.
+        </p>
       </div>
     </div>
 
-    <div class="settings-grid">
-      <div class="settings-card card">
-        <h3 class="settings-card-title">// GERAL</h3>
-        
-        <div class="setting-item">
-          <div class="setting-info">
-            <label class="setting-label">Atualização Automática</label>
-            <span class="setting-description">Atualizar dados automaticamente</span>
+    <!-- Abas de Navegação das Configurações -->
+    <div class="settings-tabs">
+      <button
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'geral' }]"
+        @click="activeTab = 'geral'"
+      >
+        <span class="tab-code">// GERAL</span>
+        <strong class="tab-title">Geral &amp; Monitoramento</strong>
+        <span class="tab-desc">Tema, atualização automática, alertas e API.</span>
+      </button>
+
+      <button
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'setores' }]"
+        @click="activeTab = 'setores'"
+      >
+        <span class="tab-code">// REDE &amp; CIDR</span>
+        <strong class="tab-title">Setores &amp; CIDR Block ({{ setores.length }})</strong>
+        <span class="tab-desc">Faixas de IP, cálculo de capacidade e vínculo de hosts.</span>
+      </button>
+
+      <button
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'dominios' }]"
+        @click="activeTab = 'dominios'"
+      >
+        <span class="tab-code">// POLÍTICA DNS</span>
+        <strong class="tab-title">Bloqueio de Domínios ({{ dominios.length }})</strong>
+        <span class="tab-desc">Bloqueio global ou por setor sincronizado com agentes.</span>
+      </button>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- ABA 1: GERAL, MONITORAMENTO E BACKEND                             -->
+    <!-- ================================================================= -->
+    <template v-if="activeTab === 'geral'">
+      <div v-if="settingsFeedback" :class="['feedback-box', settingsFeedbackType]">
+        {{ settingsFeedback }}
+      </div>
+
+      <div class="settings-grid">
+        <!-- GERAL -->
+        <div class="settings-card card">
+          <h3 class="settings-card-title">// GERAL</h3>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <label class="setting-label">Atualização Automática</label>
+              <span class="setting-description">Atualizar monitoramento e topologia automaticamente</span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" v-model="settings.autoUpdate" @change="applyImmediateSettings('Atualização automática atualizada.')">
+              <span class="toggle-slider"></span>
+            </label>
           </div>
-          <label class="toggle-switch">
-            <input type="checkbox" v-model="settings.autoUpdate">
-            <span class="toggle-slider"></span>
-          </label>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <label class="setting-label">Tema Escuro</label>
+              <span class="setting-description">Alternar entre tema escuro (Terminal Dark) e tema claro</span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" v-model="settings.darkTheme" @change="applyImmediateSettings(settings.darkTheme ? 'Tema escuro ativado.' : 'Tema claro ativado.')">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <label class="setting-label">Notificações</label>
+              <span class="setting-description">Exibir contador e alertas em tempo real no sino do topo</span>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" v-model="settings.notifications" @change="applyImmediateSettings(settings.notifications ? 'Notificações ativadas.' : 'Notificações pausadas.')">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
         </div>
-        
-        <div class="setting-item">
-          <div class="setting-info">
-            <label class="setting-label">Tema Escuro</label>
-            <span class="setting-description">Usar tema escuro na interface</span>
+
+        <!-- MONITORAMENTO -->
+        <div class="settings-card card">
+          <h3 class="settings-card-title">// MONITORAMENTO</h3>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <label class="setting-label">Intervalo de Atualização</label>
+              <span class="setting-description">Frequência de atualização dos painéis em tempo real</span>
+            </div>
+            <select
+              v-model.number="settings.refreshInterval"
+              class="setting-select"
+              @change="applyImmediateSettings('Intervalo de atualização aplicado.')"
+            >
+              <option :value="1000">1 segundo</option>
+              <option :value="3000">3 segundos</option>
+              <option :value="4000">4 segundos (padrão do agente)</option>
+              <option :value="5000">5 segundos</option>
+              <option :value="10000">10 segundos</option>
+            </select>
           </div>
-          <label class="toggle-switch">
-            <input type="checkbox" v-model="settings.darkTheme" checked>
-            <span class="toggle-slider"></span>
-          </label>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <label class="setting-label">Limite de CPU (%)</label>
+              <span class="setting-description">Disparar alerta e destaque visual quando CPU ultrapassar</span>
+            </div>
+            <input
+              type="number"
+              v-model.number="settings.cpuThreshold"
+              min="1"
+              max="98"
+              class="setting-input"
+            >
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <label class="setting-label">Limite de Memória (%)</label>
+              <span class="setting-description">Disparar alerta e destaque visual quando RAM ultrapassar</span>
+            </div>
+            <input
+              type="number"
+              v-model.number="settings.memoryThreshold"
+              min="1"
+              max="98"
+              class="setting-input"
+            >
+          </div>
         </div>
-        
-        <div class="setting-item">
-          <div class="setting-info">
-            <label class="setting-label">Notificações</label>
-            <span class="setting-description">Receber notificações de alertas</span>
+
+        <!-- BACKEND -->
+        <div class="settings-card card">
+          <h3 class="settings-card-title">// BACKEND</h3>
+
+          <div class="setting-item">
+            <div class="setting-info">
+              <label class="setting-label">URL da API</label>
+              <span class="setting-description">Endereço do servidor backend (vazio = automático via proxy)</span>
+            </div>
+            <div class="api-url-row">
+              <input
+                type="text"
+                v-model="settings.apiUrl"
+                class="setting-input"
+                placeholder="Vazio = automático. Ex.: http://localhost:8000"
+              >
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="testingApi"
+                @click="testarConexaoApi"
+              >
+                {{ testingApi ? 'Testando...' : 'Testar Conexão' }}
+              </button>
+            </div>
           </div>
-          <label class="toggle-switch">
-            <input type="checkbox" v-model="settings.notifications">
-            <span class="toggle-slider"></span>
-          </label>
         </div>
       </div>
 
-      <div class="settings-card card">
-        <h3 class="settings-card-title">// MONITORAMENTO</h3>
-        
-        <div class="setting-item">
-          <div class="setting-info">
-            <label class="setting-label">Intervalo de Atualização</label>
-            <span class="setting-description">Frequência de atualização dos dados</span>
-          </div>
-          <select v-model="settings.refreshInterval" class="setting-select">
-            <option value="1000">1 segundo</option>
-            <option value="3000">3 segundos</option>
-            <option value="4000">4 segundos (padrão do agente)</option>
-            <option value="5000">5 segundos</option>
-            <option value="10000">10 segundos</option>
-          </select>
-        </div>
-        
-        <div class="setting-item">
-          <div class="setting-info">
-            <label class="setting-label">Limite de CPU (%)</label>
-            <span class="setting-description">Alerta quando CPU ultrapassar</span>
-          </div>
-          <input 
-            type="number" 
-            v-model.number="settings.cpuThreshold" 
-            min="0" 
-            max="100" 
-            class="setting-input"
-          >
-        </div>
-        
-        <div class="setting-item">
-          <div class="setting-info">
-            <label class="setting-label">Limite de Memória (%)</label>
-            <span class="setting-description">Alerta quando memória ultrapassar</span>
-          </div>
-          <input 
-            type="number" 
-            v-model.number="settings.memoryThreshold" 
-            min="0" 
-            max="100" 
-            class="setting-input"
-          >
-        </div>
+      <div class="settings-actions">
+        <button type="button" class="btn btn-primary" :disabled="savingSettings" @click="saveAllSettings">
+          {{ savingSettings ? 'Salvando...' : 'Salvar Configurações' }}
+        </button>
+        <button type="button" class="btn btn-secondary" :disabled="savingSettings" @click="restoreDefaultSettings">
+          Restaurar Padrão
+        </button>
       </div>
+    </template>
 
+    <!-- ================================================================= -->
+    <!-- ABA 2: GERENCIAMENTO DE SETORES & CIDR BLOCK                      -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'setores'">
       <div class="settings-card card">
-        <h3 class="settings-card-title">// BACKEND</h3>
-        
-        <div class="setting-item">
-          <div class="setting-info">
-            <label class="setting-label">URL da API</label>
-            <span class="setting-description">Endereço do servidor backend (vazio = automático via proxy)</span>
-          </div>
-          <input 
-            type="text" 
-            v-model="settings.apiUrl" 
-            class="setting-input"
-            placeholder="Vazio = automático. Ex.: http://localhost:8000"
-          >
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// GERENCIAMENTO DE SETORES &amp; CIDR BLOCK</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarSetores">
+            Atualizar Lista
+          </button>
         </div>
-      </div>
 
-      <!-- Gerenciamento de Setores -->
-      <div class="settings-card card">
-        <h3 class="settings-card-title">// GERENCIAMENTO DE SETORES</h3>
-        
+        <p class="section-description blocklist-intro">
+          Cadastre setores/salas e, opcionalmente, defina a faixa de rede (CIDR Block) informando o IP base e a quantidade de dispositivos conectados.
+          A aplicação calcula automaticamente a sub-rede e enquadra os hosts por IP para telemetria em tempo real.
+        </p>
+
+        <div v-if="!podeGerenciar" class="feedback-box error">
+          Seu perfil ({{ userPapel || 'operador' }}) possui acesso somente leitura. Apenas administradores e analistas podem criar ou editar setores.
+        </div>
+
         <div class="setores-manager">
-          <div class="setores-list">
-            <div v-for="setor in setores" :key="setor.id_setor" class="setor-item">
-              <div class="setor-info">
-                <div class="setor-title-row">
-                  <strong class="setor-name">{{ setor.nome }}</strong>
-                  <span :class="['badge', setor.ativo ? 'online' : 'crit']">
-                    {{ setor.ativo ? 'Ativo' : 'Inativo' }}
-                  </span>
-                </div>
-                <span v-if="setor.descricao" class="setor-desc">{{ setor.descricao }}</span>
+          <div v-if="setorFeedback" :class="['feedback-box', setorFeedbackType]">
+            {{ setorFeedback }}
+          </div>
+
+          <!-- Formulário de Setor com Calculadora CIDR Opcional -->
+          <div class="setor-form top-form">
+            <h4 class="form-title">// {{ formSetor.id_setor ? 'EDITAR SETOR' : 'NOVO SETOR' }}</h4>
+
+            <div class="form-two-cols">
+              <div class="form-group">
+                <label>Nome do Setor / Sala</label>
+                <input
+                  type="text"
+                  v-model="formSetor.nome"
+                  class="setting-input full-input"
+                  placeholder="Ex.: Laboratório 01 / Financeiro"
+                  :disabled="!podeGerenciar"
+                >
               </div>
-              <div class="setor-actions">
-                <button class="btn btn-secondary btn-sm" @click="editarSetor(setor)">Editar</button>
-                <button class="btn btn-sm" :class="setor.ativo ? 'btn-danger' : 'btn-success'" @click="toggleSetor(setor)">
-                  {{ setor.ativo ? 'Desativar' : 'Ativar' }}
+              <div class="form-group">
+                <label>Descrição (opcional)</label>
+                <input
+                  type="text"
+                  v-model="formSetor.descricao"
+                  class="setting-input full-input"
+                  placeholder="Ex.: Sala com 40 estações"
+                  :disabled="!podeGerenciar"
+                >
+              </div>
+            </div>
+
+            <div class="setting-item cidr-switch-item">
+              <div class="setting-info">
+                <label class="setting-label">Cadastrar faixa de IP (CIDR Block)</label>
+                <span class="setting-description">
+                  Opcional. Quando ativado, hosts cujo IP pertença à faixa são associados automaticamente a este setor.
+                </span>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" v-model="formSetor.usarCidr" :disabled="!podeGerenciar">
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div v-if="formSetor.usarCidr" class="cidr-panel">
+              <div class="chip-group">
+                <button
+                  type="button"
+                  :class="['chip', { active: formSetor.modoCidr === 'capacidade' }]"
+                  :disabled="!podeGerenciar"
+                  @click="formSetor.modoCidr = 'capacidade'"
+                >
+                  Calcular por IP + Qtd. Dispositivos
+                </button>
+                <button
+                  type="button"
+                  :class="['chip', { active: formSetor.modoCidr === 'manual' }]"
+                  :disabled="!podeGerenciar"
+                  @click="formSetor.modoCidr = 'manual'"
+                >
+                  Informar CIDR Manual
                 </button>
               </div>
+
+              <div v-if="formSetor.modoCidr === 'capacidade'" class="form-two-cols">
+                <div class="form-group">
+                  <label>IP Base da Rede do Setor</label>
+                  <input
+                    type="text"
+                    v-model="formSetor.ip_base"
+                    class="setting-input full-input"
+                    placeholder="Ex.: 192.168.10.0"
+                    :disabled="!podeGerenciar"
+                  />
+                </div>
+                <div class="form-group">
+                  <label>Quantidade de Dispositivos</label>
+                  <input
+                    type="number"
+                    v-model.number="formSetor.quantidade_dispositivos"
+                    min="1"
+                    max="65534"
+                    class="setting-input full-input"
+                    placeholder="Ex.: 40"
+                    :disabled="!podeGerenciar"
+                  />
+                </div>
+              </div>
+
+              <div v-else class="form-group">
+                <label>Bloco CIDR (IPv4/Prefixo)</label>
+                <input
+                  type="text"
+                  v-model="formSetor.cidr_block"
+                  class="setting-input full-input"
+                  placeholder="Ex.: 192.168.10.0/26"
+                  :disabled="!podeGerenciar"
+                />
+              </div>
+
+              <!-- Preview instantâneo do cálculo CIDR -->
+              <div v-if="cidrPreview" class="cidr-preview-box">
+                <div class="cidr-preview-title">// CÁLCULO CIDR AUTOMÁTICO</div>
+                <div class="cidr-preview-grid">
+                  <div>
+                    <span class="cp-k">CIDR Block</span>
+                    <strong class="cp-v accent">{{ cidrPreview.cidr_block }}</strong>
+                  </div>
+                  <div>
+                    <span class="cp-k">Máscara</span>
+                    <strong class="cp-v">{{ cidrPreview.mascara }}</strong>
+                  </div>
+                  <div>
+                    <span class="cp-k">Faixa de Hosts</span>
+                    <strong class="cp-v">{{ cidrPreview.primeiro_ip }} – {{ cidrPreview.ultimo_ip }}</strong>
+                  </div>
+                  <div>
+                    <span class="cp-k">Capacidade Útil</span>
+                    <strong class="cp-v">{{ cidrPreview.hosts_utilizaveis }} dispositivos</strong>
+                  </div>
+                </div>
+              </div>
+              <div v-else-if="cidrPreviewError" class="cidr-error">
+                {{ cidrPreviewError }}
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="!podeGerenciar || savingSetor"
+                @click="salvarSetor"
+              >
+                {{ savingSetor ? 'Salvando...' : (formSetor.id_setor ? 'Atualizar Setor' : 'Salvar Setor') }}
+              </button>
+              <button
+                v-if="formSetor.id_setor"
+                type="button"
+                class="btn btn-secondary"
+                @click="cancelarEdicao"
+              >
+                Cancelar Edição
+              </button>
             </div>
           </div>
-          
-          <div class="setor-form">
-            <h4 class="form-title">// {{ formSetor.id_setor ? 'EDITAR SETOR' : 'NOVO SETOR' }}</h4>
-            <div class="form-group">
-              <label>Nome do Setor</label>
-              <input type="text" v-model="formSetor.nome" class="setting-input" placeholder="Ex: Financeiro">
+
+          <!-- Lista de Setores Cadastrados -->
+          <div class="setores-list-wrapper">
+            <h4 class="form-title">// SETORES CADASTRADOS ({{ setores.length }})</h4>
+
+            <div v-if="setores.length === 0" class="empty-inline">
+              Nenhum setor cadastrado ainda. Utilize o formulário acima para criar o primeiro setor.
             </div>
-            <div class="form-group">
-              <label>Descrição</label>
-              <input type="text" v-model="formSetor.descricao" class="setting-input" placeholder="Opcional">
-            </div>
-            <div class="form-actions">
-              <button class="btn btn-primary" @click="salvarSetor">Salvar Setor</button>
-              <button v-if="formSetor.id_setor" class="btn btn-secondary" @click="cancelarEdicao">Cancelar</button>
+
+            <div v-else class="setores-list">
+              <div v-for="setor in setores" :key="setor.id_setor" class="setor-item">
+                <div class="setor-info">
+                  <div class="setor-title-row">
+                    <strong class="setor-name">{{ setor.nome }}</strong>
+                    <span :class="['badge', setor.ativo ? 'online' : 'crit']">
+                      {{ setor.ativo ? 'Ativo' : 'Inativo' }}
+                    </span>
+                    <span v-if="setor.cidr_block" class="badge info">
+                      {{ setor.cidr_block }}
+                    </span>
+                    <span class="hosts-count-pill">
+                      {{ setor.total_hosts || 0 }}<span v-if="setor.capacidade_hosts">/{{ setor.capacidade_hosts }}</span> hosts
+                    </span>
+                  </div>
+                  <span v-if="setor.descricao" class="setor-desc">{{ setor.descricao }}</span>
+                  <span v-if="setor.cidr_info" class="cidr-range-meta">
+                    Faixa útil: {{ setor.cidr_info.primeiro_ip }} – {{ setor.cidr_info.ultimo_ip }}
+                    · Máscara: {{ setor.cidr_info.mascara }}
+                    · Capacidade da sub-rede: {{ setor.cidr_info.hosts_utilizaveis }} hosts
+                  </span>
+                </div>
+                <div class="setor-actions">
+                  <button
+                    v-if="setor.cidr_block && setor.ativo"
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    :disabled="!podeGerenciar"
+                    title="Vincular automaticamente hosts cujo IP pertence a esta faixa CIDR"
+                    @click="sincronizarHosts(setor)"
+                  >
+                    Sincronizar IPs
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    :disabled="!podeGerenciar"
+                    @click="editarSetor(setor)"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    :class="setor.ativo ? 'btn-danger' : 'btn-success'"
+                    :disabled="!podeGerenciar"
+                    @click="toggleSetor(setor)"
+                  >
+                    {{ setor.ativo ? 'Desativar' : 'Ativar' }}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
+    </template>
 
-    </div>
+    <!-- ================================================================= -->
+    <!-- ABA 3: BLOQUEIO DE DOMÍNIOS                                       -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'dominios'">
+      <div class="settings-card card">
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// BLOQUEIO DE DOMÍNIOS</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarDominios">
+            Atualizar Lista
+          </button>
+        </div>
 
-    <div class="settings-actions">
-      <button class="btn btn-primary" @click="saveSettings">Salvar Configurações</button>
-      <button class="btn btn-secondary" @click="resetSettings">Restaurar Padrão</button>
-    </div>
+        <p class="section-description blocklist-intro">
+          Cadastre domínios que devem ser bloqueados nos hosts monitorados (globalmente ou por setor específico).
+          Os agentes sincronizam automaticamente esta lista de bloqueio a cada 30 segundos.
+        </p>
+
+        <div v-if="!podeGerenciar" class="feedback-box error">
+          Seu perfil ({{ userPapel || 'operador' }}) possui acesso somente leitura para bloqueio de domínios.
+        </div>
+
+        <div v-if="dominioFeedback" :class="['feedback-box', dominioFeedbackType]">
+          {{ dominioFeedback }}
+        </div>
+
+        <div class="domain-form">
+          <div class="form-three-cols">
+            <div class="form-group">
+              <label>Domínio a bloquear</label>
+              <input
+                type="text"
+                v-model="formDominio.dominio"
+                class="setting-input full-input"
+                placeholder="Ex.: facebook.com ou tiktok.com"
+                :disabled="!podeGerenciar"
+                @keyup.enter="adicionarDominio"
+              />
+            </div>
+            <div class="form-group">
+              <label>Escopo (Global ou Setor)</label>
+              <select v-model="formDominio.id_setor" class="setting-select full-input" :disabled="!podeGerenciar">
+                <option value="">Global (todos os hosts)</option>
+                <option v-for="s in setores" :key="s.id_setor" :value="s.id_setor">
+                  Setor: {{ s.nome }}
+                </option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Motivo (opcional)</label>
+              <input
+                type="text"
+                v-model="formDominio.motivo"
+                class="setting-input full-input"
+                placeholder="Ex.: Política de acesso"
+                :disabled="!podeGerenciar"
+                @keyup.enter="adicionarDominio"
+              />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="!podeGerenciar || savingDominio"
+              @click="adicionarDominio"
+            >
+              {{ savingDominio ? 'Bloqueando...' : 'Bloquear Domínio' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="dominios.length === 0" class="empty-inline domains-list">
+          Nenhum domínio bloqueado cadastrado.
+        </div>
+
+        <div v-else class="setores-list domains-list">
+          <div v-for="dom in dominios" :key="dom.id_dominio" class="setor-item">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <strong class="setor-name">{{ dom.dominio }}</strong>
+                <span :class="['badge', dom.ativo ? 'crit' : 'info']">
+                  {{ dom.ativo ? 'Bloqueado' : 'Inativo' }}
+                </span>
+                <span class="hosts-count-pill">
+                  {{ dom.setor_nome ? `Setor: ${dom.setor_nome}` : 'Global' }}
+                </span>
+              </div>
+              <span v-if="dom.motivo" class="setor-desc">{{ dom.motivo }}</span>
+            </div>
+
+            <div class="setor-actions">
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="dom.ativo ? 'btn-secondary' : 'btn-success'"
+                :disabled="!podeGerenciar"
+                @click="toggleDominio(dom)"
+              >
+                {{ dom.ativo ? 'Desativar' : 'Reativar' }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm"
+                :disabled="!podeGerenciar"
+                @click="removerDominio(dom)"
+              >
+                Remover
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script>
+import auth from '../Utils/auth';
 import SystemController from '../Utils/SystemController';
+import { getSettings, saveSettings, resetSettings } from '../Utils/settingsStore';
+
+function ipv4ToInt(ip) {
+  const parts = (ip || '').trim().split('.');
+  if (parts.length !== 4) return null;
+  let num = 0;
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const oct = Number(p);
+    if (oct < 0 || oct > 255) return null;
+    num = (num * 256) + oct;
+  }
+  return num >>> 0;
+}
+
+function intToIpv4(num) {
+  const u = num >>> 0;
+  return [
+    (u >>> 24) & 255,
+    (u >>> 16) & 255,
+    (u >>> 8) & 255,
+    u & 255
+  ].join('.');
+}
+
+function calcularCidrLocal(ipStr, prefix) {
+  const ipInt = ipv4ToInt(ipStr);
+  if (ipInt === null || prefix < 8 || prefix > 32) return null;
+  const mask = prefix === 0 ? 0 : (~0 << (32 - prefix)) >>> 0;
+  const net = (ipInt & mask) >>> 0;
+  const total = Math.pow(2, 32 - prefix);
+  const broadcast = (net + total - 1) >>> 0;
+  const primeiro = prefix <= 30 ? (net + 1) >>> 0 : net;
+  const ultimo = prefix <= 30 ? (broadcast - 1) >>> 0 : broadcast;
+  const utilizaveis = prefix <= 30 ? Math.max(total - 2, 0) : total;
+  return {
+    cidr_block: `${intToIpv4(net)}/${prefix}`,
+    rede: intToIpv4(net),
+    mascara: intToIpv4(mask),
+    prefixo: prefix,
+    primeiro_ip: intToIpv4(primeiro),
+    ultimo_ip: intToIpv4(ultimo),
+    broadcast: intToIpv4(broadcast),
+    hosts_utilizaveis: utilizaveis
+  };
+}
 
 export default {
   name: 'SettingsSection',
   data() {
     return {
       controller: new SystemController(),
+      activeTab: 'geral',
+      userPapel: auth.getUserPapel() || '',
+      settings: getSettings(),
+      settingsFeedback: '',
+      settingsFeedbackType: 'success',
+      savingSettings: false,
+      testingApi: false,
       setores: [],
-      formSetor: { id_setor: null, nome: '', descricao: '' },
-      settings: {
-        autoUpdate: true,
-        darkTheme: true,
-        notifications: true,
-        refreshInterval: 4000,
-        cpuThreshold: 80,
-        memoryThreshold: 85,
-        apiUrl: ''
+      setorFeedback: '',
+      setorFeedbackType: 'success',
+      savingSetor: false,
+      formSetor: {
+        id_setor: null,
+        nome: '',
+        descricao: '',
+        usarCidr: true,
+        modoCidr: 'capacidade',
+        ip_base: '',
+        quantidade_dispositivos: 40,
+        cidr_block: ''
+      },
+      dominios: [],
+      dominioFeedback: '',
+      dominioFeedbackType: 'success',
+      savingDominio: false,
+      formDominio: {
+        dominio: '',
+        id_setor: '',
+        motivo: ''
       }
+    };
+  },
+  computed: {
+    podeGerenciar() {
+      const papel = (this.userPapel || '').toLowerCase();
+      return papel === 'admin' || papel === 'analista';
+    },
+    cidrPreviewResult() {
+      if (!this.formSetor.usarCidr) return { info: null, error: '' };
+      if (this.formSetor.modoCidr === 'capacidade') {
+        const ip = (this.formSetor.ip_base || '').trim().split('/')[0];
+        const qtd = Number(this.formSetor.quantidade_dispositivos);
+        if (!ip) return { info: null, error: '' };
+        if (ipv4ToInt(ip) === null) return { info: null, error: 'IP base inválido. Ex.: 192.168.10.0' };
+        if (!qtd || qtd < 1 || qtd > 65534) {
+          return { info: null, error: 'Informe entre 1 e 65534 dispositivos.' };
+        }
+        const bits = Math.max(2, Math.ceil(Math.log2(qtd + 2)));
+        const prefix = 32 - bits;
+        return { info: calcularCidrLocal(ip, prefix), error: '' };
+      }
+
+      const raw = (this.formSetor.cidr_block || '').trim();
+      if (!raw) return { info: null, error: '' };
+      const [ip, prefStr] = raw.split('/');
+      const pref = Number(prefStr);
+      if (!prefStr || Number.isNaN(pref) || pref < 8 || pref > 32 || ipv4ToInt(ip) === null) {
+        return { info: null, error: 'Formato CIDR inválido. Use IPv4/prefixo (ex.: 192.168.10.0/26).' };
+      }
+      return { info: calcularCidrLocal(ip, pref), error: '' };
+    },
+    cidrPreview() {
+      return this.cidrPreviewResult.info;
+    },
+    cidrPreviewError() {
+      return this.cidrPreviewResult.error;
     }
   },
   mounted() {
-    this.loadSettings();
+    this.settings = getSettings();
+    this.carregarLimiaresBackend();
     this.carregarSetores();
+    this.carregarDominios();
   },
   methods: {
-    loadSettings() {
-      const saved = localStorage.getItem('insightutil_settings');
-      if (saved) {
-        this.settings = JSON.parse(saved);
+    showSettingsFeedback(message, type = 'success') {
+      this.settingsFeedback = message;
+      this.settingsFeedbackType = type;
+    },
+    applyImmediateSettings(message = '') {
+      this.settings = saveSettings(this.settings);
+      if (message) {
+        this.showSettingsFeedback(message, 'success');
       }
     },
-    saveSettings() {
-      localStorage.setItem('insightutil_settings', JSON.stringify(this.settings));
-      alert('Configurações salvas com sucesso!');
+    async carregarLimiaresBackend() {
+      try {
+        const limiares = await this.controller.getAlertasLimiares();
+        if (limiares && typeof limiares.cpu_threshold === 'number') {
+          this.settings.cpuThreshold = limiares.cpu_threshold;
+          this.settings.memoryThreshold = limiares.memory_threshold;
+        }
+      } catch (_) {
+        // mantém limiares locais caso o endpoint não responda
+      }
     },
-    resetSettings() {
-      this.settings = {
-        autoUpdate: true,
-        darkTheme: true,
-        notifications: true,
-        refreshInterval: 4000,
-        cpuThreshold: 80,
-        memoryThreshold: 85,
-        apiUrl: ''
-      };
-      this.saveSettings();
+    async saveAllSettings() {
+      this.savingSettings = true;
+      this.settingsFeedback = '';
+      try {
+        this.settings = saveSettings(this.settings);
+        if (this.podeGerenciar) {
+          await this.controller.atualizarAlertasLimiares({
+            cpu_threshold: Number(this.settings.cpuThreshold),
+            memory_threshold: Number(this.settings.memoryThreshold)
+          });
+        }
+        this.showSettingsFeedback(
+          'Configurações salvas e aplicadas em toda a aplicação (incluindo limiares de alertas no backend).',
+          'success'
+        );
+      } catch (err) {
+        this.showSettingsFeedback(
+          `Preferências locais salvas, mas falha ao sincronizar limiares no backend: ${err.message}`,
+          'error'
+        );
+      } finally {
+        this.savingSettings = false;
+      }
     },
+    async restoreDefaultSettings() {
+      this.savingSettings = true;
+      try {
+        this.settings = resetSettings();
+        if (this.podeGerenciar) {
+          await this.controller.atualizarAlertasLimiares({
+            cpu_threshold: this.settings.cpuThreshold,
+            memory_threshold: this.settings.memoryThreshold
+          });
+        }
+        this.showSettingsFeedback('Configurações restauradas para o padrão de fábrica.', 'success');
+      } catch (err) {
+        this.showSettingsFeedback(`Padrões locais restaurados (${err.message}).`, 'error');
+      } finally {
+        this.savingSettings = false;
+      }
+    },
+    async testarConexaoApi() {
+      this.testingApi = true;
+      this.settingsFeedback = '';
+      try {
+        await this.controller.testarConexaoBackend(this.settings.apiUrl);
+        this.showSettingsFeedback(
+          `Conexão com a API bem-sucedida (${this.settings.apiUrl || 'proxy automático'}).`,
+          'success'
+        );
+      } catch (err) {
+        this.showSettingsFeedback(`Não foi possível conectar na API: ${err.message}`, 'error');
+      } finally {
+        this.testingApi = false;
+      }
+    },
+    // ====== Setores & CIDR Block ======
     async carregarSetores() {
       this.setores = await this.controller.getSetores();
     },
     editarSetor(setor) {
-      this.formSetor = { ...setor };
+      this.setorFeedback = '';
+      this.formSetor = {
+        id_setor: setor.id_setor,
+        nome: setor.nome,
+        descricao: setor.descricao || '',
+        usarCidr: Boolean(setor.cidr_block),
+        modoCidr: setor.cidr_block ? 'manual' : 'capacidade',
+        ip_base: setor.cidr_info?.rede || '',
+        quantidade_dispositivos: setor.capacidade_hosts || 40,
+        cidr_block: setor.cidr_block || ''
+      };
     },
     cancelarEdicao() {
-      this.formSetor = { id_setor: null, nome: '', descricao: '' };
+      this.formSetor = {
+        id_setor: null,
+        nome: '',
+        descricao: '',
+        usarCidr: true,
+        modoCidr: 'capacidade',
+        ip_base: '',
+        quantidade_dispositivos: 40,
+        cidr_block: ''
+      };
     },
     async toggleSetor(setor) {
+      this.setorFeedback = '';
       try {
         await this.controller.atualizarSetor(setor.id_setor, { ativo: !setor.ativo });
-        this.carregarSetores();
+        this.setorFeedback = `Setor "${setor.nome}" ${setor.ativo ? 'desativado' : 'ativado'} com sucesso.`;
+        this.setorFeedbackType = 'success';
+        await this.carregarSetores();
       } catch (err) {
-        alert('Erro: ' + err.message);
+        this.setorFeedback = `Erro: ${err.message}`;
+        this.setorFeedbackType = 'error';
+      }
+    },
+    async sincronizarHosts(setor) {
+      this.setorFeedback = '';
+      try {
+        const res = await this.controller.sincronizarHostsSetor(setor.id_setor);
+        this.setorFeedback = `Setor "${res.nome}" sincronizado: ${res.hosts_sincronizados || 0} host(s) enquadrado(s) na faixa ${res.cidr_block}.`;
+        this.setorFeedbackType = 'success';
+        await this.carregarSetores();
+      } catch (err) {
+        this.setorFeedback = `Erro ao sincronizar: ${err.message}`;
+        this.setorFeedbackType = 'error';
       }
     },
     async salvarSetor() {
-      try {
-        if (!this.formSetor.nome) {
-          alert('Nome é obrigatório');
+      this.setorFeedback = '';
+      if (!this.formSetor.nome.trim()) {
+        this.setorFeedback = 'O nome do setor é obrigatório.';
+        this.setorFeedbackType = 'error';
+        return;
+      }
+
+      const dados = {
+        nome: this.formSetor.nome.trim(),
+        descricao: (this.formSetor.descricao || '').trim() || null
+      };
+
+      if (this.formSetor.usarCidr) {
+        if (this.cidrPreviewError) {
+          this.setorFeedback = this.cidrPreviewError;
+          this.setorFeedbackType = 'error';
           return;
         }
-        
-        const dados = {
-          nome: this.formSetor.nome,
-          descricao: this.formSetor.descricao
-        };
-        
-        if (this.formSetor.id_setor) {
-          await this.controller.atualizarSetor(this.formSetor.id_setor, dados);
+        if (this.formSetor.modoCidr === 'capacidade') {
+          const ipBase = (this.formSetor.ip_base || '').trim();
+          if (!ipBase) {
+            this.setorFeedback = 'Informe o IP base da rede (ex.: 192.168.10.0) ou desative o cadastro de faixa CIDR.';
+            this.setorFeedbackType = 'error';
+            return;
+          }
+          dados.ip_base = ipBase;
+          dados.quantidade_dispositivos = Number(this.formSetor.quantidade_dispositivos);
         } else {
-          await this.controller.criarSetor(dados);
+          const cidr = (this.formSetor.cidr_block || '').trim();
+          if (!cidr) {
+            this.setorFeedback = 'Informe o bloco CIDR (ex.: 192.168.10.0/26) ou desative o cadastro de faixa CIDR.';
+            this.setorFeedbackType = 'error';
+            return;
+          }
+          dados.cidr_block = cidr;
         }
-        
-        this.carregarSetores();
+      } else if (this.formSetor.id_setor) {
+        dados.limpar_cidr = true;
+      }
+
+      this.savingSetor = true;
+      try {
+        let salvo;
+        if (this.formSetor.id_setor) {
+          salvo = await this.controller.atualizarSetor(this.formSetor.id_setor, dados);
+        } else {
+          salvo = await this.controller.criarSetor(dados);
+        }
+
+        const msgCidr = salvo.cidr_block
+          ? ` (CIDR ${salvo.cidr_block} · ${salvo.hosts_sincronizados || 0} host(s) vinculado(s) automaticamente)`
+          : '';
+        this.setorFeedback = `Setor "${salvo.nome}" salvo com sucesso${msgCidr}.`;
+        this.setorFeedbackType = 'success';
+
+        await this.carregarSetores();
         this.cancelarEdicao();
       } catch (err) {
-        alert('Erro: ' + err.message);
+        this.setorFeedback = `Erro: ${err.message}`;
+        this.setorFeedbackType = 'error';
+      } finally {
+        this.savingSetor = false;
+      }
+    },
+    // ====== Domínios Bloqueados ======
+    async carregarDominios() {
+      this.dominios = await this.controller.getDominiosBloqueados();
+    },
+    async adicionarDominio() {
+      this.dominioFeedback = '';
+      if (!this.formDominio.dominio.trim()) {
+        this.dominioFeedback = 'Informe um domínio válido (ex.: facebook.com).';
+        this.dominioFeedbackType = 'error';
+        return;
+      }
+      this.savingDominio = true;
+      try {
+        const criado = await this.controller.criarDominioBloqueado({
+          dominio: this.formDominio.dominio.trim(),
+          motivo: (this.formDominio.motivo || '').trim() || null,
+          id_setor: this.formDominio.id_setor === '' ? null : Number(this.formDominio.id_setor)
+        });
+        this.dominioFeedback = `Domínio "${criado.dominio}" adicionado à lista de bloqueio.`;
+        this.dominioFeedbackType = 'success';
+        this.formDominio = { dominio: '', id_setor: '', motivo: '' };
+        await this.carregarDominios();
+      } catch (err) {
+        this.dominioFeedback = `Erro: ${err.message}`;
+        this.dominioFeedbackType = 'error';
+      } finally {
+        this.savingDominio = false;
+      }
+    },
+    async toggleDominio(dom) {
+      this.dominioFeedback = '';
+      try {
+        await this.controller.atualizarDominioBloqueado(dom.id_dominio, { ativo: !dom.ativo });
+        await this.carregarDominios();
+      } catch (err) {
+        this.dominioFeedback = `Erro: ${err.message}`;
+        this.dominioFeedbackType = 'error';
+      }
+    },
+    async removerDominio(dom) {
+      this.dominioFeedback = '';
+      try {
+        await this.controller.removerDominioBloqueado(dom.id_dominio);
+        this.dominioFeedback = `Domínio "${dom.dominio}" removido da lista de bloqueio.`;
+        this.dominioFeedbackType = 'success';
+        await this.carregarDominios();
+      } catch (err) {
+        this.dominioFeedback = `Erro: ${err.message}`;
+        this.dominioFeedbackType = 'error';
       }
     }
   }
-}
+};
 </script>
 
 <style scoped>
 .settings-section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-24);
+  gap: var(--space-20);
 }
 
 .section-title {
   margin-bottom: var(--space-4);
+}
+
+.settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-12);
+}
+
+.settings-tab {
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-14) var(--space-16);
+}
+
+.settings-tab.active {
+  background-color: var(--lime-bg);
+  border-color: var(--lime-border);
+}
+
+.tab-code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+}
+
+.tab-title {
+  font-size: var(--fs-card-title);
+  color: var(--text-primary);
+}
+
+.tab-desc {
+  font-size: var(--fs-kpi-sub);
+  color: var(--text-secondary);
 }
 
 .settings-grid {
@@ -272,6 +967,17 @@ export default {
 
 .settings-card {
   padding: var(--space-20);
+}
+
+.card-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-10);
+  margin-bottom: var(--space-12);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .settings-card-title {
@@ -286,6 +992,12 @@ export default {
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.settings-card-title.no-margin {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
 .setting-item {
   display: flex;
   justify-content: space-between;
@@ -293,11 +1005,18 @@ export default {
   gap: var(--space-16);
   padding: var(--space-12) 0;
   border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
 }
 
 .setting-item:last-child {
   border-bottom: none;
   padding-bottom: 0;
+}
+
+.cidr-switch-item {
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: none;
+  padding: var(--space-12) 0 var(--space-4);
 }
 
 .setting-info {
@@ -319,6 +1038,15 @@ export default {
   color: var(--text-secondary);
 }
 
+.api-url-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  flex: 1;
+  justify-content: flex-end;
+}
+
 .toggle-switch {
   position: relative;
   display: inline-block;
@@ -337,10 +1065,7 @@ export default {
 .toggle-slider {
   position: absolute;
   cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background-color: var(--bg-chip);
   border: 1px solid var(--border-subtle);
   transition: background-color var(--transition-fast), border-color var(--transition-fast);
@@ -394,12 +1119,19 @@ input:checked + .toggle-slider:before {
 
 .setting-input[type="text"] {
   width: 100%;
-  max-width: 400px;
+  max-width: 360px;
+}
+
+.full-input,
+.setting-input.full-input {
+  width: 100%;
+  max-width: none;
 }
 
 .settings-actions {
   display: flex;
   gap: var(--space-10);
+  flex-wrap: wrap;
 }
 
 .setores-manager {
@@ -408,12 +1140,24 @@ input:checked + .toggle-slider:before {
   gap: var(--space-18);
 }
 
+.setores-list-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--border-subtle);
+}
+
 .setores-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  max-height: 300px;
+  max-height: 360px;
   overflow-y: auto;
+}
+
+.domains-list {
+  margin-top: var(--space-14);
 }
 
 .setor-item {
@@ -421,6 +1165,7 @@ input:checked + .toggle-slider:before {
   justify-content: space-between;
   align-items: center;
   gap: var(--space-12);
+  flex-wrap: wrap;
   padding: var(--space-12) var(--space-14);
   background-color: var(--bg-panel);
   border: 1px solid var(--border-subtle);
@@ -437,6 +1182,7 @@ input:checked + .toggle-slider:before {
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  flex-wrap: wrap;
 }
 
 .setor-name {
@@ -445,23 +1191,49 @@ input:checked + .toggle-slider:before {
   color: var(--text-primary);
 }
 
+.hosts-count-pill {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: var(--radius-chip);
+  background-color: var(--bg-chip);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
 .setor-desc {
-  font-family: var(--font-sans);
   font-size: var(--fs-kpi-sub);
   color: var(--text-secondary);
 }
 
-.setor-actions {
-  display: flex;
-  gap: var(--space-8);
+.cidr-range-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 
-.setor-form {
-  padding-top: var(--space-16);
-  border-top: 1px solid var(--border-subtle);
+.setor-actions {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.setor-form,
+.domain-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
+}
+
+.top-form {
+  padding: var(--space-14);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+.blocklist-intro {
+  margin-bottom: var(--space-12);
 }
 
 .form-title {
@@ -470,7 +1242,18 @@ input:checked + .toggle-slider:before {
   font-weight: var(--fw-bold);
   color: var(--lime-400);
   letter-spacing: var(--ls-wide);
-  text-transform: uppercase;
+}
+
+.form-two-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-12);
+}
+
+.form-three-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-12);
 }
 
 .form-group {
@@ -487,8 +1270,93 @@ input:checked + .toggle-slider:before {
   letter-spacing: var(--ls-wide);
 }
 
+.cidr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-14);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+}
+
+.cidr-preview-box {
+  padding: var(--space-12) var(--space-14);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-code);
+  border: 1px solid var(--lime-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.cidr-preview-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+}
+
+.cidr-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-10);
+}
+
+.cp-k {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.cp-v {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.cp-v.accent {
+  color: var(--lime-400);
+}
+
+.cidr-error {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--crit-text);
+}
+
+.feedback-box {
+  padding: var(--space-10) var(--space-14);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-body);
+}
+
+.feedback-box.success {
+  background-color: var(--lime-bg);
+  border: 1px solid var(--lime-border);
+  color: var(--lime-400);
+}
+
+.feedback-box.error {
+  background-color: var(--crit-bg);
+  border: 1px solid var(--crit-border);
+  color: var(--crit-text);
+}
+
+.empty-inline {
+  padding: var(--space-14);
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-kpi-sub);
+  text-align: center;
+}
+
 .form-actions {
   display: flex;
   gap: var(--space-8);
+  flex-wrap: wrap;
 }
 </style>

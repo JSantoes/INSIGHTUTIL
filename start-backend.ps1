@@ -46,6 +46,7 @@ Write-Host "Ativando ambiente virtual ($venvDir)..." -ForegroundColor Green
 
 $projectRoot = (Get-Location).Path
 $pythonPath = Join-Path $projectRoot "$venvDir\Scripts\python.exe"
+$alembicPath = Join-Path $projectRoot "$venvDir\Scripts\alembic.exe"
 
 # Sincronizar dependencias (idempotente: pula o que ja esta instalado)
 Write-Host (U "Verificando depend\u00EAncias...") -ForegroundColor Green
@@ -55,6 +56,16 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host (U "ERRO: N\u00E3o foi poss\u00EDvel instalar as depend\u00EAncias.") -ForegroundColor Red
     exit $LASTEXITCODE
 }
+
+# Aplicar migracoes do banco de dados (Alembic)
+Write-Host ""
+Write-Host (U "Aplicando migra\u00E7\u00F5es do banco de dados (Alembic)...") -ForegroundColor Yellow
+& $alembicPath upgrade head
+if ($LASTEXITCODE -ne 0) {
+    Write-Host (U "ERRO: Falha ao aplicar as migra\u00E7\u00F5es do banco de dados.") -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+Write-Host (U "[OK] Migra\u00E7\u00F5es do banco aplicadas com sucesso!") -ForegroundColor Green
 
 Write-Host ""
 Write-Host "Iniciando servidor FastAPI..." -ForegroundColor Green

@@ -30,7 +30,7 @@
       </div>
       <div class="meta-row">
         <span class="meta-key">Polling:</span>
-        <span class="meta-val">4.0s</span>
+        <span class="meta-val">{{ pollingLabel }}</span>
       </div>
       <div v-if="userPapel" class="meta-row">
         <span class="meta-key">Perfil:</span>
@@ -42,6 +42,7 @@
 
 <script>
 import auth from '../Utils/auth';
+import { getSettings, onSettingsChanged } from '../Utils/settingsStore';
 
 export default {
   name: 'Sidebar',
@@ -52,8 +53,12 @@ export default {
     }
   },
   data() {
+    const cfg = getSettings();
     return {
       userPapel: auth.getUserPapel() || 'operador',
+      autoUpdate: cfg.autoUpdate,
+      refreshInterval: cfg.refreshInterval,
+      unsubscribeSettings: null,
       menuItems: [
         {
           id: 'monitoring',
@@ -82,6 +87,21 @@ export default {
         }
       ]
     }
+  },
+  computed: {
+    pollingLabel() {
+      if (!this.autoUpdate) return 'Manual';
+      return `${(Number(this.refreshInterval || 4000) / 1000).toFixed(1)}s`;
+    }
+  },
+  mounted() {
+    this.unsubscribeSettings = onSettingsChanged((cfg) => {
+      this.autoUpdate = cfg.autoUpdate;
+      this.refreshInterval = cfg.refreshInterval;
+    });
+  },
+  beforeUnmount() {
+    if (this.unsubscribeSettings) this.unsubscribeSettings();
   },
   methods: {
     changeSection(section) {

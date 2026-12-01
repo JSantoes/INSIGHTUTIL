@@ -39,10 +39,6 @@
         <span>{{ Math.abs(trend).toFixed(1) }}%</span>
       </div>
     </div>
-
-    <div class="metric-sub">
-      <span>// TELEMETRIA EM TEMPO REAL</span>
-    </div>
   </div>
 </template>
 
@@ -69,11 +65,22 @@ export default {
     trend: {
       type: Number,
       default: null
+    },
+    decimals: {
+      type: Number,
+      default: null
     }
   },
   computed: {
     formattedValue() {
-      return this.value.toFixed(1);
+      const num = Number(this.value) || 0;
+      if (this.decimals !== null) {
+        return num.toFixed(this.decimals);
+      }
+      if (!this.unit && Number.isInteger(num)) {
+        return String(num);
+      }
+      return num.toFixed(1);
     },
     iconClass() {
       return `icon-${this.icon}`;

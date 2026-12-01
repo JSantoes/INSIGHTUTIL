@@ -33,8 +33,15 @@ async def get_host_by_mac(db: AsyncSession, mac_address: str) -> Host | None:
     return resultado.scalar_one_or_none()
 
 
-async def create_host(db: AsyncSession, host_data: schemas.HostCreate) -> Host:
-    novo_host = Host(**host_data.model_dump())
+async def create_host(
+    db: AsyncSession,
+    host_data: schemas.HostCreate,
+    id_setor: int | None = None,
+) -> Host:
+    dados = host_data.model_dump()
+    if id_setor is not None:
+        dados["id_setor"] = id_setor
+    novo_host = Host(**dados)
     db.add(novo_host)
     await db.commit()
     await db.refresh(novo_host)

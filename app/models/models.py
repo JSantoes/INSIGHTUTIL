@@ -84,13 +84,16 @@ class Usuario(Base):
 class Setor(Base):
     __tablename__ = "setores"
 
-    id_setor  = Column(Integer, primary_key=True, autoincrement=True)
-    nome      = Column(String(100), nullable=False, unique=True)
-    descricao = Column(String(255), nullable=True)
-    ativo     = Column(Boolean, nullable=False, server_default=text("true"))
-    criado_em = Column(DateTime, nullable=False, server_default=text("now()"))
+    id_setor         = Column(Integer, primary_key=True, autoincrement=True)
+    nome             = Column(String(100), nullable=False, unique=True)
+    descricao        = Column(String(255), nullable=True)
+    cidr_block       = Column(String(43),  nullable=True)
+    capacidade_hosts = Column(Integer,     nullable=True)
+    ativo            = Column(Boolean, nullable=False, server_default=text("true"))
+    criado_em        = Column(DateTime, nullable=False, server_default=text("now()"))
 
-    hosts = relationship("Host", back_populates="setor")
+    hosts               = relationship("Host", back_populates="setor")
+    dominios_bloqueados = relationship("DominioBloqueado", back_populates="setor")
 
 
 class Host(Base):
@@ -269,4 +272,23 @@ class AgentKey(Base):
 
     def __repr__(self):
         return f"<AgentKey id={self.id} host={self.id_host} revogada={self.revogada}>"
+
+
+class DominioBloqueado(Base):
+    """Domínios bloqueados pela política de rede (global ou por setor)."""
+
+    __tablename__ = "dominios_bloqueados"
+
+    id_dominio = Column(Integer, primary_key=True, autoincrement=True)
+    dominio    = Column(String(255), nullable=False, unique=True)
+    motivo     = Column(String(255), nullable=True)
+    id_setor   = Column(Integer, ForeignKey("setores.id_setor", ondelete="SET NULL"), nullable=True)
+    ativo      = Column(Boolean, nullable=False, server_default=text("true"))
+    criado_em  = Column(DateTime, nullable=False, server_default=text("now()"))
+    criado_por = Column(Integer, ForeignKey("usuarios.id_user", ondelete="SET NULL"), nullable=True)
+
+    setor = relationship("Setor", back_populates="dominios_bloqueados")
+
+    def __repr__(self):
+        return f"<DominioBloqueado id={self.id_dominio} dominio={self.dominio!r} ativo={self.ativo}>"
 

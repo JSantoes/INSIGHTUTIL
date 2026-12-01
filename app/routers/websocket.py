@@ -6,6 +6,7 @@ from app import schemas
 from app.core.security import hash_agent_key
 from app.crud import agent_keys as crud_agent_keys
 from app.crud import metricas as crud_metricas
+from app.services.alert_engine import avaliar_metricas_e_gerar_alertas
 from app.services.database import AsyncSessionLocal
 from app.services.websocket_manager import manager
 
@@ -86,6 +87,10 @@ async def receber_metricas(websocket: WebSocket):
             try:
                 async with AsyncSessionLocal() as db:
                     quantidade = await crud_metricas.create_metricas_batch(db, batch)
+                    try:
+                        await avaliar_metricas_e_gerar_alertas(db, host_id, batch.metricas)
+                    except Exception:
+                        await db.rollback()
             except Exception:
                 if not await _send_json_safe(websocket, {"status": "erro", "mensagem": "Falha ao persistir batch"}):
                     break

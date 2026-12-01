@@ -15,6 +15,7 @@ from app.crud import metricas as crud_metricas
 from app.crud import setores as crud_setores
 from app.models.models import AgentKey, Usuario
 from app.services.database import get_db
+from app.services.network_cidr import encontrar_setor_por_ip
 from app.services.websocket_manager import manager
 
 router = APIRouter(prefix="/api/v1/hosts", tags=["Hosts"])
@@ -384,12 +385,25 @@ async def registrar_host(
     bootstrap_key: str = Depends(require_bootstrap_key),
 ):
     try:
+        setores_ativos = await crud_setores.get_setores(db, ativo=True, limit=1000)
+        id_setor_auto = encontrar_setor_por_ip(host_data.ip, setores_ativos)
+
         host_existente = await crud_hosts.get_host_by_mac(db, host_data.mac_address)
         if host_existente:
-            return {"mensagem": "Host já conhecido", "id_host": host_existente.id_host}
+            if host_existente.id_setor is None and id_setor_auto is not None:
+                await crud_hosts.atribuir_setor(db, host_existente, id_setor_auto)
+            return {
+                "mensagem": "Host já conhecido",
+                "id_host": host_existente.id_host,
+                "id_setor": host_existente.id_setor,
+            }
 
-        novo_host = await crud_hosts.create_host(db, host_data)
-        return {"mensagem": "Host registado com sucesso", "id_host": novo_host.id_host}
+        novo_host = await crud_hosts.create_host(db, host_data, id_setor=id_setor_auto)
+        return {
+            "mensagem": "Host registado com sucesso",
+            "id_host": novo_host.id_host,
+            "id_setor": novo_host.id_setor,
+        }
 
     except Exception as e:
         await db.rollback()
@@ -402,11 +416,14 @@ async def criar_host(
     current_user: Usuario = Depends(require_papel("admin")),
 ):
     try:
+        setores_ativos = await crud_setores.get_setores(db, ativo=True, limit=1000)
+        id_setor_auto = encontrar_setor_por_ip(host.ip, setores_ativos)
+
         host_existente = await crud_hosts.get_host_by_mac(db, host.mac_address)
         if host_existente:
             return host_existente
 
-        return await crud_hosts.create_host(db, host)
+        return await crud_hosts.create_host(db, host, id_setor=id_setor_auto)
 
     except Exception as e:
         await db.rollback()

@@ -1,14 +1,69 @@
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List
 
 from app import schemas
 from app.core.dependencies import get_current_user, require_papel
 from app.crud import setores as crud_setores
-from app.models.models import Usuario
+from app.models.models import Setor, Usuario
 from app.services.database import get_db
+from app.services.network_cidr import parse_cidr_block, resolver_cidr_setor
 
 router = APIRouter(prefix="/api/v1/setores", tags=["Setores"])
+
+
+def _serializar_setor(
+    setor: Setor,
+    total_hosts: int = 0,
+    hosts_sincronizados: int | None = None,
+) -> schemas.SetorResponse:
+    cidr_info = None
+    if setor.cidr_block:
+        try:
+            cidr_info = schemas.SetorCidrInfo(
+                **parse_cidr_block(setor.cidr_block, capacidade_solicitada=setor.capacidade_hosts)
+            )
+        except ValueError:
+            cidr_info = None
+
+    return schemas.SetorResponse(
+        id_setor=setor.id_setor,
+        nome=setor.nome,
+        descricao=setor.descricao,
+        ativo=setor.ativo,
+        criado_em=setor.criado_em,
+        cidr_block=setor.cidr_block,
+        capacidade_hosts=setor.capacidade_hosts,
+        cidr_info=cidr_info,
+        total_hosts=total_hosts,
+        hosts_sincronizados=hosts_sincronizados,
+    )
+
+
+@router.post("/calcular-cidr", response_model=schemas.SetorCidrInfo)
+async def calcular_cidr_preview(
+    dados: schemas.SetorCidrPreviewRequest,
+    current_user: Usuario = Depends(get_current_user),
+):
+    """Calcula e retorna os detalhes da sub-rede CIDR antes de salvar o setor."""
+    try:
+        cidr, _, info = resolver_cidr_setor(
+            cidr_block=dados.cidr_block,
+            ip_base=dados.ip_base,
+            quantidade_dispositivos=dados.quantidade_dispositivos,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    if not cidr or not info:
+        raise HTTPException(
+            status_code=422,
+            detail="Informe um CIDR válido ou IP base + quantidade de dispositivos.",
+        )
+
+    return schemas.SetorCidrInfo(**info)
+
 
 @router.get("/", response_model=List[schemas.SetorResponse])
 async def listar_setores(
@@ -18,7 +73,10 @@ async def listar_setores(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    return await crud_setores.get_setores(db, ativo=ativo, skip=skip, limit=limit)
+    setores = await crud_setores.get_setores(db, ativo=ativo, skip=skip, limit=limit)
+    contagens = await crud_setores.contar_hosts_por_setor_mapa(db)
+    return [_serializar_setor(s, total_hosts=contagens.get(s.id_setor, 0)) for s in setores]
+
 
 @router.get("/{id_setor}", response_model=schemas.SetorResponse)
 async def obter_setor(
@@ -29,7 +87,9 @@ async def obter_setor(
     setor = await crud_setores.get_setor_by_id(db, id_setor)
     if not setor:
         raise HTTPException(status_code=404, detail="Setor não encontrado")
-    return setor
+    total_hosts = await crud_setores.contar_hosts_ativos(db, id_setor)
+    return _serializar_setor(setor, total_hosts=total_hosts)
+
 
 @router.post("/", response_model=schemas.SetorResponse, status_code=201)
 async def criar_setor(
@@ -40,8 +100,31 @@ async def criar_setor(
     existente = await crud_setores.get_setor_by_nome(db, dados.nome)
     if existente:
         raise HTTPException(status_code=409, detail="Nome de setor já existe")
-    
-    return await crud_setores.create_setor(db, dados)
+
+    try:
+        cidr_resolvido, capacidade, _ = resolver_cidr_setor(
+            cidr_block=dados.cidr_block,
+            ip_base=dados.ip_base,
+            quantidade_dispositivos=dados.quantidade_dispositivos,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    novo_setor = await crud_setores.create_setor(
+        db,
+        nome=dados.nome,
+        descricao=dados.descricao,
+        cidr_block=cidr_resolvido,
+        capacidade_hosts=capacidade,
+    )
+
+    sincronizados = 0
+    if novo_setor.cidr_block:
+        sincronizados = await crud_setores.sincronizar_hosts_por_cidr(db, novo_setor)
+
+    total_hosts = await crud_setores.contar_hosts_ativos(db, novo_setor.id_setor)
+    return _serializar_setor(novo_setor, total_hosts=total_hosts, hosts_sincronizados=sincronizados)
+
 
 @router.put("/{id_setor}", response_model=schemas.SetorResponse)
 async def atualizar_setor(
@@ -53,17 +136,67 @@ async def atualizar_setor(
     setor = await crud_setores.get_setor_by_id(db, id_setor)
     if not setor:
         raise HTTPException(status_code=404, detail="Setor não encontrado")
-    
+
     if dados.nome and dados.nome != setor.nome:
         existente = await crud_setores.get_setor_by_nome(db, dados.nome)
         if existente:
             raise HTTPException(status_code=409, detail="Nome de setor já existe em outro setor")
-            
+
     if dados.ativo is False and setor.ativo is True:
-        # Check se tem hosts associados
         qtd_hosts = await crud_setores.contar_hosts_ativos(db, id_setor)
         if qtd_hosts > 0:
-            raise HTTPException(status_code=409, detail="Não é possível inativar setor com hosts vinculados")
-            
-    return await crud_setores.update_setor(db, setor, dados)
+            raise HTTPException(
+                status_code=409,
+                detail="Não é possível inativar setor com hosts vinculados",
+            )
 
+    campos: dict = {}
+    if dados.nome is not None:
+        campos["nome"] = dados.nome
+    if dados.descricao is not None:
+        campos["descricao"] = dados.descricao
+    if dados.ativo is not None:
+        campos["ativo"] = dados.ativo
+
+    atualizou_cidr = False
+    if dados.limpar_cidr:
+        campos["cidr_block"] = None
+        campos["capacidade_hosts"] = None
+    elif dados.cidr_block is not None or dados.ip_base is not None or dados.quantidade_dispositivos is not None:
+        try:
+            cidr_resolvido, capacidade, _ = resolver_cidr_setor(
+                cidr_block=dados.cidr_block,
+                ip_base=dados.ip_base,
+                quantidade_dispositivos=dados.quantidade_dispositivos,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        campos["cidr_block"] = cidr_resolvido
+        campos["capacidade_hosts"] = capacidade
+        atualizou_cidr = bool(cidr_resolvido)
+
+    setor_atualizado = await crud_setores.update_setor(db, setor, campos)
+
+    sincronizados = None
+    if atualizou_cidr and setor_atualizado.ativo:
+        sincronizados = await crud_setores.sincronizar_hosts_por_cidr(db, setor_atualizado)
+
+    total_hosts = await crud_setores.contar_hosts_ativos(db, id_setor)
+    return _serializar_setor(setor_atualizado, total_hosts=total_hosts, hosts_sincronizados=sincronizados)
+
+
+@router.post("/{id_setor}/sincronizar-hosts", response_model=schemas.SetorResponse)
+async def sincronizar_hosts_setor(
+    id_setor: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: Usuario = Depends(require_papel("admin", "analista")),
+):
+    setor = await crud_setores.get_setor_by_id(db, id_setor)
+    if not setor:
+        raise HTTPException(status_code=404, detail="Setor não encontrado")
+    if not setor.cidr_block:
+        raise HTTPException(status_code=422, detail="Este setor não possui faixa CIDR configurada.")
+
+    sincronizados = await crud_setores.sincronizar_hosts_por_cidr(db, setor)
+    total_hosts = await crud_setores.contar_hosts_ativos(db, id_setor)
+    return _serializar_setor(setor, total_hosts=total_hosts, hosts_sincronizados=sincronizados)

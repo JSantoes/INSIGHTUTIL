@@ -214,6 +214,204 @@ class SystemController {
       return [];
     }
   }
+
+  async calcularCidrSetor(dados) {
+    const url = `${this.getApiUrl()}/api/v1/setores/calcular-cidr`;
+    const resp = await auth.apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async sincronizarHostsSetor(idSetor) {
+    const url = `${this.getApiUrl()}/api/v1/setores/${idSetor}/sincronizar-hosts`;
+    const resp = await auth.apiFetch(url, { method: 'POST' });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  // =============================================================
+  // ALERTAS E NOTIFICAÇÕES
+  // =============================================================
+
+  async getAlertasResumo() {
+    try {
+      return await this._get('/api/v1/alertas/resumo');
+    } catch (error) {
+      console.error('Erro ao buscar resumo de alertas:', error);
+      return { total_ativos: 0, criticos: 0, avisos: 0, info: 0, nao_lidos: 0, recentes: [] };
+    }
+  }
+
+  async getAlertas(params = {}) {
+    const qs = new URLSearchParams();
+    if (params.status) qs.set('status', params.status);
+    if (params.nivel) qs.set('nivel', params.nivel);
+    if (params.id_host) qs.set('id_host', String(params.id_host));
+    if (params.id_setor) qs.set('id_setor', String(params.id_setor));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    return await this._get(`/api/v1/alertas/${query}`);
+  }
+
+  async atualizarStatusAlerta(idAlerta, status) {
+    const url = `${this.getApiUrl()}/api/v1/alertas/${idAlerta}/status`;
+    const resp = await auth.apiFetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status })
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async marcarAlertaLido(idAlerta) {
+    const url = `${this.getApiUrl()}/api/v1/alertas/${idAlerta}/ler`;
+    const resp = await auth.apiFetch(url, { method: 'POST' });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async marcarTodosAlertasLidos() {
+    const url = `${this.getApiUrl()}/api/v1/alertas/ler-todos`;
+    const resp = await auth.apiFetch(url, { method: 'POST' });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async getAlertasLimiares() {
+    return await this._get('/api/v1/alertas/limiares');
+  }
+
+  async atualizarAlertasLimiares(dados) {
+    const url = `${this.getApiUrl()}/api/v1/alertas/limiares`;
+    const resp = await auth.apiFetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async testarConexaoBackend(apiUrlOverride = null) {
+    const base =
+      apiUrlOverride !== null && apiUrlOverride !== undefined
+        ? String(apiUrlOverride).trim().replace(/\/$/, '')
+        : this.getApiUrl();
+    const resp = await auth.apiFetch(`${base}/api/v1/alertas/limiares`);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  // =============================================================
+  // DOMÍNIOS BLOQUEADOS
+  // =============================================================
+
+  async getDominiosBloqueados(params = {}) {
+    const qs = new URLSearchParams();
+    if (params.ativo !== undefined && params.ativo !== null && params.ativo !== '') {
+      qs.set('ativo', String(params.ativo));
+    }
+    if (params.id_setor) qs.set('id_setor', String(params.id_setor));
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    try {
+      return await this._get(`/api/v1/dominios-bloqueados/${query}`);
+    } catch (error) {
+      console.error('Erro ao buscar domínios bloqueados:', error);
+      return [];
+    }
+  }
+
+  async criarDominioBloqueado(dados) {
+    const url = `${this.getApiUrl()}/api/v1/dominios-bloqueados/`;
+    const resp = await auth.apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async atualizarDominioBloqueado(idDominio, dados) {
+    const url = `${this.getApiUrl()}/api/v1/dominios-bloqueados/${idDominio}`;
+    const resp = await auth.apiFetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async removerDominioBloqueado(idDominio) {
+    const url = `${this.getApiUrl()}/api/v1/dominios-bloqueados/${idDominio}`;
+    const resp = await auth.apiFetch(url, { method: 'DELETE' });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return true;
+  }
+
+  // =============================================================
+  // RELATÓRIOS
+  // =============================================================
+
+  _buildReportQuery(params = {}) {
+    const qs = new URLSearchParams();
+    if (params.periodo) qs.set('periodo', params.periodo);
+    if (params.desde) qs.set('desde', params.desde);
+    if (params.ate) qs.set('ate', params.ate);
+    if (params.id_setor) qs.set('id_setor', String(params.id_setor));
+    if (params.somente_offline) qs.set('somente_offline', 'true');
+    if (params.gap_segundos) qs.set('gap_segundos', String(params.gap_segundos));
+    if (params.ordenar_por) qs.set('ordenar_por', params.ordenar_por);
+    if (Array.isArray(params.metricas)) {
+      params.metricas.forEach(m => qs.append('metricas', m));
+    }
+    return qs.toString() ? `?${qs.toString()}` : '';
+  }
+
+  async getRelatorioInfraestrutura(params = {}) {
+    return await this._get(`/api/v1/relatorios/infraestrutura${this._buildReportQuery(params)}`);
+  }
+
+  async getRelatorioRede(params = {}) {
+    return await this._get(`/api/v1/relatorios/rede${this._buildReportQuery(params)}`);
+  }
+
+  async getRelatorioSetores(params = {}) {
+    return await this._get(`/api/v1/relatorios/setores${this._buildReportQuery(params)}`);
+  }
 }
 
 export default SystemController;

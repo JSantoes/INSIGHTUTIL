@@ -1,6 +1,11 @@
 <template>
   <div class="dashboard">
-    <TopBar />
+    <TopBar
+      :alertsVersion="alertsVersion"
+      @open-alert="handleOpenAlert"
+      @open-all-alerts="handleOpenAllAlerts"
+      @alerts-updated="handleAlertsUpdated"
+    />
     
     <div class="dashboard-layout">
       <Sidebar 
@@ -9,7 +14,13 @@
       />
       
       <main class="dashboard-content">
-        <component :is="currentComponent"></component>
+        <component
+          :is="currentComponent"
+          :focusedAlertId="focusedAlertId"
+          :alertsVersion="alertsVersion"
+          @alerts-updated="handleAlertsUpdated"
+          @clear-focused-alert="focusedAlertId = null"
+        ></component>
       </main>
     </div>
   </div>
@@ -37,8 +48,10 @@ export default {
   },
   data() {
     return {
-      activeSection: 'monitoring'
-    }
+      activeSection: 'monitoring',
+      focusedAlertId: null,
+      alertsVersion: 0
+    };
   },
   computed: {
     currentComponent() {
@@ -54,10 +67,25 @@ export default {
   },
   methods: {
     handleSectionChange(section) {
+      if (section !== 'alerts') {
+        this.focusedAlertId = null;
+      }
       this.activeSection = section;
+    },
+    handleOpenAlert(idAlerta) {
+      this.focusedAlertId = idAlerta;
+      this.activeSection = 'alerts';
+      this.alertsVersion += 1;
+    },
+    handleOpenAllAlerts() {
+      this.focusedAlertId = null;
+      this.activeSection = 'alerts';
+    },
+    handleAlertsUpdated() {
+      this.alertsVersion += 1;
     }
   }
-}
+};
 </script>
 
 <style scoped>

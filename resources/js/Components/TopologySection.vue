@@ -9,11 +9,11 @@
         </div>
         <p class="noc-subtitle">
           Telemetria ao vivo ·
-          <strong>{{ resumo.total_hosts }}</strong> equipamentos ·
-          <strong>{{ resumo.enlaces_ativos }}</strong> enlaces ativos
-          <span class="noc-traffic-summary">
-            · ▲ {{ formatBandwidth(resumo.trafego_upload_total_kbps) }}
-            · ▼ {{ formatBandwidth(resumo.trafego_download_total_kbps) }}
+          <strong>{{ resumoExibido.total_hosts }}</strong> equipamentos ·
+          <strong>{{ resumoExibido.enlaces_ativos }}</strong> enlaces ativos
+          <span v-if="resumoExibido.enlaces_ativos > 0" class="noc-traffic-summary">
+            · ▲ {{ formatBandwidth(resumoExibido.trafego_upload_total_kbps) }}
+            · ▼ {{ formatBandwidth(resumoExibido.trafego_download_total_kbps) }}
           </span>
         </p>
       </div>
@@ -61,8 +61,10 @@
         <label class="toolbar-label" for="filtro-status-topo">Estado</label>
         <select id="filtro-status-topo" v-model="filtroStatus" class="noc-select">
           <option value="all">Todos</option>
-          <option value="online">Somente ativos</option>
-          <option value="offline">Inativos / Offline</option>
+          <option value="online">Somente online</option>
+          <option value="warning">Inativos</option>
+          <option value="offline">Offline</option>
+          <option value="inactive_or_offline">Inativos / Offline</option>
         </select>
 
         <div class="layout-switch" role="group" aria-label="Modo de layout">
@@ -142,7 +144,7 @@
               stroke-linejoin="round"
             />
           </svg>
-          {{ autoRefresh ? 'Auto 3s' : 'Manual' }}
+          {{ autoRefresh ? `Auto ${Math.round(refreshIntervalMs / 1000)}s` : 'Manual' }}
         </button>
       </div>
     </div>
@@ -270,8 +272,9 @@
                   :style="{ animationDuration: edge.flowDuration }"
                 />
 
-                <!-- Rótulo de Enlace (▲ upload / ▼ download + badge de carga) -->
+                <!-- Rótulo de Enlace: métricas ativas apenas quando enlace está ativo -->
                 <g
+                  v-if="edge.ativo"
                   :transform="`translate(${edge.labelX}, ${edge.labelY})`"
                   class="edge-label-group"
                 >
@@ -282,7 +285,7 @@
                     height="38"
                     rx="7"
                     fill="rgba(15, 23, 42, 0.92)"
-                    :stroke="edge.ativo ? edge.color : 'rgba(100, 116, 139, 0.45)'"
+                    :stroke="edge.color"
                     stroke-width="1"
                   />
                   <text
@@ -314,9 +317,36 @@
                     y="4"
                     text-anchor="middle"
                     class="edge-load-badge-text"
-                    :fill="edge.ativo ? edge.color : '#94a3b8'"
+                    :fill="edge.color"
                   >
-                    {{ edge.carga !== null && edge.carga !== undefined ? `${Math.round(edge.carga)}%` : 'OFF' }}
+                    {{ edge.carga !== null && edge.carga !== undefined ? `${Math.round(edge.carga)}%` : 'ON' }}
+                  </text>
+                </g>
+
+                <!-- Rótulo mínimo para enlace inativo / offline (sem tráfego ou carga) -->
+                <g
+                  v-else
+                  :transform="`translate(${edge.labelX}, ${edge.labelY})`"
+                  class="edge-label-group"
+                >
+                  <rect
+                    x="-34"
+                    y="-11"
+                    width="68"
+                    height="22"
+                    rx="5"
+                    fill="rgba(15, 23, 42, 0.88)"
+                    stroke="rgba(100, 116, 139, 0.55)"
+                    stroke-width="1"
+                  />
+                  <text
+                    x="0"
+                    y="4"
+                    text-anchor="middle"
+                    class="edge-load-badge-text"
+                    fill="#94a3b8"
+                  >
+                    {{ edge.status === 'warning' ? 'INATIVO' : 'OFFLINE' }}
                   </text>
                 </g>
               </g>
@@ -448,25 +478,54 @@
           </g>
         </svg>
 
-        <!-- HUD Inferior Esquerdo -->
+        <!-- HUD Inferior Esquerdo (Botões Interativos de Filtro) -->
         <div class="canvas-hud">
-          <div class="hud-stats">
-            <span class="hud-chip">
+          <div class="hud-stats" @mousedown.stop>
+            <button
+              type="button"
+              :class="['hud-chip', { active: filtroSomenteComSetor || Boolean(filtroSetor) }]"
+              title="Filtrar apenas hosts pertencentes a setores cadastrados"
+              @click.stop="toggleFiltroSetores"
+            >
               <span class="hud-dot" style="background: #3b82f6;"></span>
               {{ resumo.total_setores_ativos }} setores
-            </span>
-            <span class="hud-chip">
+            </button>
+            <button
+              type="button"
+              :class="['hud-chip', { active: filtroStatus === 'online' }]"
+              title="Exibir apenas hosts online"
+              @click.stop="toggleFiltroStatus('online')"
+            >
               <span class="hud-dot" style="background: #10b981;"></span>
               {{ resumo.hosts_online }} online
-            </span>
-            <span class="hud-chip">
+            </button>
+            <button
+              type="button"
+              :class="['hud-chip', { active: filtroStatus === 'warning' }]"
+              title="Exibir apenas hosts inativos"
+              @click.stop="toggleFiltroStatus('warning')"
+            >
               <span class="hud-dot" style="background: #f59e0b;"></span>
               {{ resumo.hosts_warning }} inativos
-            </span>
-            <span class="hud-chip">
+            </button>
+            <button
+              type="button"
+              :class="['hud-chip', { active: filtroStatus === 'offline' }]"
+              title="Exibir apenas hosts offline"
+              @click.stop="toggleFiltroStatus('offline')"
+            >
               <span class="hud-dot" style="background: #64748b;"></span>
               {{ resumo.hosts_offline + resumo.hosts_sem_dados }} offline
-            </span>
+            </button>
+            <button
+              v-if="hasActiveFilters"
+              type="button"
+              class="hud-chip hud-chip-clear"
+              title="Limpar filtros ativos"
+              @click.stop="limparFiltros"
+            >
+              ✕ Limpar filtro
+            </button>
           </div>
           <span class="hud-hint">Arraste para mover · Scroll para zoom · Clique em um nó para inspecionar</span>
         </div>
@@ -515,80 +574,85 @@
               </div>
             </div>
 
-            <!-- Tráfego Bidirecional do Enlace -->
-            <div class="drawer-block">
-              <h4 class="drawer-block-title">Fluxo de Rede em Tempo Real</h4>
-              <div class="network-tiles">
-                <div class="net-tile up">
-                  <span class="net-dir">▲ UPLOAD</span>
-                  <strong class="net-val">{{ formatBandwidth(selectedNode.metricas?.rede_upload || 0) }}</strong>
-                  <span class="net-raw">{{ (selectedNode.metricas?.rede_upload || 0).toFixed(1) }} kbps</span>
-                </div>
-                <div class="net-tile down">
-                  <span class="net-dir">▼ DOWNLOAD</span>
-                  <strong class="net-val">{{ formatBandwidth(selectedNode.metricas?.rede_download || 0) }}</strong>
-                  <span class="net-raw">{{ (selectedNode.metricas?.rede_download || 0).toFixed(1) }} kbps</span>
+            <!-- Tráfego Bidirecional e Métricas somente quando host está ativo -->
+            <template v-if="selectedNode.status === 'online'">
+              <div class="drawer-block">
+                <h4 class="drawer-block-title">Fluxo de Rede em Tempo Real</h4>
+                <div class="network-tiles">
+                  <div class="net-tile up">
+                    <span class="net-dir">▲ UPLOAD</span>
+                    <strong class="net-val">{{ formatBandwidth(selectedNode.metricas?.rede_upload || 0) }}</strong>
+                    <span class="net-raw">{{ (selectedNode.metricas?.rede_upload || 0).toFixed(1) }} kbps</span>
+                  </div>
+                  <div class="net-tile down">
+                    <span class="net-dir">▼ DOWNLOAD</span>
+                    <strong class="net-val">{{ formatBandwidth(selectedNode.metricas?.rede_download || 0) }}</strong>
+                    <span class="net-raw">{{ (selectedNode.metricas?.rede_download || 0).toFixed(1) }} kbps</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <!-- Barras de Telemetria do Host -->
-            <div class="drawer-block">
-              <h4 class="drawer-block-title">Métricas de Recursos</h4>
-              <div class="drawer-bars">
-                <div class="d-bar-item">
-                  <div class="d-bar-head">
-                    <span>CPU</span>
-                    <strong>{{ (selectedNode.metricas?.cpu_uso || 0).toFixed(1) }}%</strong>
+              <div class="drawer-block">
+                <h4 class="drawer-block-title">Métricas de Recursos</h4>
+                <div class="drawer-bars">
+                  <div class="d-bar-item">
+                    <div class="d-bar-head">
+                      <span>CPU</span>
+                      <strong>{{ (selectedNode.metricas?.cpu_uso || 0).toFixed(1) }}%</strong>
+                    </div>
+                    <div class="d-bar-track">
+                      <div
+                        class="d-bar-fill"
+                        :style="{
+                          width: Math.min(selectedNode.metricas?.cpu_uso || 0, 100) + '%',
+                          backgroundColor: utilizationColor(selectedNode.metricas?.cpu_uso, selectedNode.status)
+                        }"
+                      ></div>
+                    </div>
                   </div>
-                  <div class="d-bar-track">
-                    <div
-                      class="d-bar-fill"
-                      :style="{
-                        width: Math.min(selectedNode.metricas?.cpu_uso || 0, 100) + '%',
-                        backgroundColor: utilizationColor(selectedNode.metricas?.cpu_uso, selectedNode.status)
-                      }"
-                    ></div>
-                  </div>
-                </div>
 
-                <div class="d-bar-item">
-                  <div class="d-bar-head">
-                    <span>Memória RAM</span>
-                    <strong>{{ (selectedNode.metricas?.ram_uso || 0).toFixed(1) }}%</strong>
+                  <div class="d-bar-item">
+                    <div class="d-bar-head">
+                      <span>Memória RAM</span>
+                      <strong>{{ (selectedNode.metricas?.ram_uso || 0).toFixed(1) }}%</strong>
+                    </div>
+                    <div class="d-bar-track">
+                      <div
+                        class="d-bar-fill"
+                        :style="{
+                          width: Math.min(selectedNode.metricas?.ram_uso || 0, 100) + '%',
+                          backgroundColor: utilizationColor(selectedNode.metricas?.ram_uso, selectedNode.status)
+                        }"
+                      ></div>
+                    </div>
                   </div>
-                  <div class="d-bar-track">
-                    <div
-                      class="d-bar-fill"
-                      :style="{
-                        width: Math.min(selectedNode.metricas?.ram_uso || 0, 100) + '%',
-                        backgroundColor: utilizationColor(selectedNode.metricas?.ram_uso, selectedNode.status)
-                      }"
-                    ></div>
-                  </div>
-                </div>
 
-                <div class="d-bar-item">
-                  <div class="d-bar-head">
-                    <span>Disco</span>
-                    <strong>{{ (selectedNode.metricas?.disco_uso || 0).toFixed(1) }}%</strong>
+                  <div class="d-bar-item">
+                    <div class="d-bar-head">
+                      <span>Disco</span>
+                      <strong>{{ (selectedNode.metricas?.disco_uso || 0).toFixed(1) }}%</strong>
+                    </div>
+                    <div class="d-bar-track">
+                      <div
+                        class="d-bar-fill"
+                        :style="{
+                          width: Math.min(selectedNode.metricas?.disco_uso || 0, 100) + '%',
+                          backgroundColor: utilizationColor(selectedNode.metricas?.disco_uso, selectedNode.status)
+                        }"
+                      ></div>
+                    </div>
                   </div>
-                  <div class="d-bar-track">
-                    <div
-                      class="d-bar-fill"
-                      :style="{
-                        width: Math.min(selectedNode.metricas?.disco_uso || 0, 100) + '%',
-                        backgroundColor: utilizationColor(selectedNode.metricas?.disco_uso, selectedNode.status)
-                      }"
-                    ></div>
-                  </div>
-                </div>
 
-                <div class="d-proc-row">
-                  <span>Processos ativos</span>
-                  <strong>{{ Math.round(selectedNode.metricas?.processos_total || 0) }}</strong>
+                  <div class="d-proc-row">
+                    <span>Processos ativos</span>
+                    <strong>{{ Math.round(selectedNode.metricas?.processos_total || 0) }}</strong>
+                  </div>
                 </div>
               </div>
+            </template>
+
+            <div v-else class="empty-mini">
+              Host {{ selectedNode.status === 'warning' ? 'inativo' : 'offline' }} — telemetria de rede e uso de recursos indisponível enquanto o agente estiver desconectado.
             </div>
 
             <!-- Troca Rápida de Setor -->
@@ -668,7 +732,7 @@
               {{ selectedNode.descricao }}
             </p>
 
-            <div class="drawer-block">
+            <div v-if="selectedNode.status === 'online'" class="drawer-block">
               <h4 class="drawer-block-title">Tráfego Agregado do Setor</h4>
               <div class="network-tiles">
                 <div class="net-tile up">
@@ -680,6 +744,9 @@
                   <strong class="net-val">{{ formatBandwidth(selectedSetorEdge?.download_kbps || 0) }}</strong>
                 </div>
               </div>
+            </div>
+            <div v-else class="empty-mini">
+              Nenhum host online exibido neste setor para o filtro atual.
             </div>
 
             <div v-if="selectedNode.carga_principal !== null && selectedNode.carga_principal !== undefined" class="drawer-block">
@@ -805,17 +872,21 @@
 <script>
 import SystemController from '../Utils/SystemController';
 import SystemModel from '../Utils/SystemModel';
+import { getSettings, onSettingsChanged } from '../Utils/settingsStore';
 
 export default {
   name: 'TopologySection',
   data() {
+    const cfg = getSettings();
     return {
       controller: new SystemController(),
       model: new SystemModel(),
       loading: true,
       refreshing: false,
       error: null,
-      autoRefresh: true,
+      autoRefresh: cfg.autoUpdate,
+      refreshIntervalMs: cfg.refreshInterval,
+      unsubscribeSettings: null,
       refreshTimer: null,
       resumo: {
         total_setores_ativos: 0,
@@ -833,6 +904,7 @@ export default {
       edges: [],
       setoresCatalogo: [],
       filtroSetor: '',
+      filtroSomenteComSetor: false,
       filtroStatus: 'all',
       layoutMode: 'hierarchical',
       selectedNodeId: null,
@@ -855,6 +927,13 @@ export default {
         y: this.canvasHeight / 2
       };
     },
+    hasActiveFilters() {
+      return (
+        this.filtroStatus !== 'all' ||
+        Boolean(this.filtroSetor) ||
+        this.filtroSomenteComSetor
+      );
+    },
     setorNodesDisponiveis() {
       return this.nodes.filter(n => n.tipo === 'setor');
     },
@@ -867,6 +946,8 @@ export default {
       let setores = this.nodes.filter(n => n.tipo === 'setor');
       if (this.filtroSetor) {
         setores = setores.filter(s => s.id === this.filtroSetor);
+      } else if (this.filtroSomenteComSetor) {
+        setores = setores.filter(s => s.id !== 'setor-sem' && s.id_setor !== null && s.id_setor !== undefined);
       }
 
       const setorIdsPermitidos = new Set(setores.map(s => s.id));
@@ -884,12 +965,33 @@ export default {
 
       if (this.filtroStatus === 'online') {
         hosts = hosts.filter(h => h.status === 'online');
+      } else if (this.filtroStatus === 'warning') {
+        hosts = hosts.filter(h => h.status === 'warning');
       } else if (this.filtroStatus === 'offline') {
+        hosts = hosts.filter(h => h.status === 'offline' || h.status === 'sem_dados');
+      } else if (this.filtroStatus === 'inactive_or_offline') {
         hosts = hosts.filter(h => h.status !== 'online');
       }
 
       const hostIdsVisiveis = new Set(hosts.map(h => h.id));
-      hostEdges = hostEdges.filter(e => hostIdsVisiveis.has(e.target));
+      const visibleHostMap = new Map(hosts.map(h => [h.id, h]));
+
+      // Normaliza enlaces setor -> host: inativo/offline nunca exibe tráfego ou carga
+      hostEdges = hostEdges
+        .filter(e => hostIdsVisiveis.has(e.target))
+        .map(e => {
+          const h = visibleHostMap.get(e.target);
+          const isOnline = h?.status === 'online';
+          if (isOnline) return e;
+          return {
+            ...e,
+            ativo: false,
+            status: h?.status || 'offline',
+            carga: null,
+            download_kbps: 0,
+            upload_kbps: 0
+          };
+        });
 
       // Se houver filtro de status, mostra somente setores que possuem hosts visíveis
       if (this.filtroStatus !== 'all') {
@@ -897,14 +999,83 @@ export default {
         setores = setores.filter(s => setoresComHostsVisiveis.has(s.id));
       }
 
-      const setorIdsFinais = new Set(setores.map(s => s.id));
-      const setorEdges = this.edges.filter(
-        e => e.tipo === 'core_setor' && setorIdsFinais.has(e.target)
-      );
+      // Agrupa hosts visíveis por setor para recalcular cor, status, carga e tráfego do enlace core->setor
+      const visiveisPorSetor = new Map();
+      setores.forEach(s => visiveisPorSetor.set(s.id, []));
+      hostEdges.forEach(e => {
+        const h = visibleHostMap.get(e.target);
+        if (h && visiveisPorSetor.has(e.source)) {
+          visiveisPorSetor.get(e.source).push(h);
+        }
+      });
+
+      const setorRecalculadoMap = new Map();
+      const setoresFinais = setores.map(setor => {
+        const visHosts = visiveisPorSetor.get(setor.id) || [];
+        const visOnline = visHosts.filter(h => h.status === 'online');
+        const visWarning = visHosts.filter(h => h.status === 'warning');
+
+        let statusSetor = 'sem_dados';
+        if (visOnline.length > 0) statusSetor = 'online';
+        else if (visWarning.length > 0) statusSetor = 'warning';
+        else if (visHosts.length > 0) statusSetor = 'offline';
+
+        const cargasOnline = visOnline
+          .map(h => h.carga_principal)
+          .filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v)));
+        const cargaMedia =
+          cargasOnline.length > 0
+            ? Number((cargasOnline.reduce((acc, v) => acc + Number(v), 0) / cargasOnline.length).toFixed(1))
+            : null;
+
+        const uploadSetor = visOnline.reduce((acc, h) => acc + (Number(h.metricas?.rede_upload) || 0), 0);
+        const downloadSetor = visOnline.reduce((acc, h) => acc + (Number(h.metricas?.rede_download) || 0), 0);
+
+        const atualizado = {
+          ...setor,
+          status: statusSetor,
+          carga_principal: cargaMedia,
+          total_hosts: visHosts.length,
+          hosts_online: visOnline.length,
+          _uploadVisivel: Number(uploadSetor.toFixed(2)),
+          _downloadVisivel: Number(downloadSetor.toFixed(2))
+        };
+        setorRecalculadoMap.set(setor.id, atualizado);
+        return atualizado;
+      });
+
+      const setorEdges = this.edges
+        .filter(e => e.tipo === 'core_setor' && setorRecalculadoMap.has(e.target))
+        .map(e => {
+          const s = setorRecalculadoMap.get(e.target);
+          const ativo = (s.hosts_online || 0) > 0;
+          return {
+            ...e,
+            ativo,
+            status: s.status,
+            carga: ativo ? s.carga_principal : null,
+            upload_kbps: ativo ? s._uploadVisivel : 0,
+            download_kbps: ativo ? s._downloadVisivel : 0
+          };
+        });
 
       return {
-        nodes: [core, ...setores, ...hosts],
+        nodes: [core, ...setoresFinais, ...hosts],
         edges: [...setorEdges, ...hostEdges]
+      };
+    },
+    resumoExibido() {
+      if (!this.hasActiveFilters) {
+        return this.resumo;
+      }
+      const visHosts = this.filteredGraph.nodes.filter(n => n.tipo === 'host');
+      const visOnline = visHosts.filter(h => h.status === 'online');
+      return {
+        ...this.resumo,
+        total_hosts: visHosts.length,
+        enlaces_ativos: visOnline.length,
+        trafego_upload_total_kbps: visOnline.reduce((acc, h) => acc + (Number(h.metricas?.rede_upload) || 0), 0),
+        trafego_download_total_kbps: visOnline.reduce((acc, h) => acc + (Number(h.metricas?.rede_download) || 0), 0)
       };
     },
     positionedGraph() {
@@ -991,22 +1162,31 @@ export default {
     },
     selectedNode() {
       if (!this.selectedNodeId) return null;
-      return this.nodes.find(n => n.id === this.selectedNodeId) || null;
+      return (
+        this.filteredGraph.nodes.find(n => n.id === this.selectedNodeId) ||
+        this.nodes.find(n => n.id === this.selectedNodeId) ||
+        null
+      );
     },
     selectedSetorEdge() {
       if (!this.selectedNode || this.selectedNode.tipo !== 'setor') return null;
-      return this.edges.find(
-        e => e.tipo === 'core_setor' && e.target === this.selectedNode.id
-      ) || null;
+      return (
+        this.filteredGraph.edges.find(
+          e => e.tipo === 'core_setor' && e.target === this.selectedNode.id
+        ) ||
+        this.edges.find(
+          e => e.tipo === 'core_setor' && e.target === this.selectedNode.id
+        ) ||
+        null
+      );
     },
     hostsDoSetorSelecionado() {
       if (!this.selectedNode || this.selectedNode.tipo !== 'setor') return [];
-      const hostIds = new Set(
-        this.edges
-          .filter(e => e.tipo === 'setor_host' && e.source === this.selectedNode.id)
-          .map(e => e.target)
+      const sourceEdges = this.filteredGraph.edges.filter(
+        e => e.tipo === 'setor_host' && e.source === this.selectedNode.id
       );
-      return this.nodes.filter(n => n.tipo === 'host' && hostIds.has(n.id));
+      const hostIds = new Set(sourceEdges.map(e => e.target));
+      return this.filteredGraph.nodes.filter(n => n.tipo === 'host' && hostIds.has(n.id));
     }
   },
   mounted() {
@@ -1015,9 +1195,19 @@ export default {
     if (this.autoRefresh) {
       this.startAutoRefresh();
     }
+    this.unsubscribeSettings = onSettingsChanged((cfg) => {
+      this.refreshIntervalMs = cfg.refreshInterval;
+      this.autoRefresh = cfg.autoUpdate;
+      if (this.autoRefresh) {
+        this.startAutoRefresh();
+      } else {
+        this.stopAutoRefresh();
+      }
+    });
   },
   beforeUnmount() {
     this.stopAutoRefresh();
+    if (this.unsubscribeSettings) this.unsubscribeSettings();
   },
   methods: {
     async loadTopologia() {
@@ -1062,6 +1252,22 @@ export default {
         this.savingSetor = false;
       }
     },
+    toggleFiltroStatus(status) {
+      this.filtroStatus = this.filtroStatus === status ? 'all' : status;
+    },
+    toggleFiltroSetores() {
+      if (this.filtroSetor) {
+        this.filtroSetor = '';
+        this.filtroSomenteComSetor = false;
+      } else {
+        this.filtroSomenteComSetor = !this.filtroSomenteComSetor;
+      }
+    },
+    limparFiltros() {
+      this.filtroStatus = 'all';
+      this.filtroSetor = '';
+      this.filtroSomenteComSetor = false;
+    },
     toggleAutoRefresh() {
       this.autoRefresh = !this.autoRefresh;
       if (this.autoRefresh) {
@@ -1074,7 +1280,7 @@ export default {
       this.stopAutoRefresh();
       this.refreshTimer = setInterval(() => {
         this.loadTopologia();
-      }, 3000);
+      }, this.refreshIntervalMs || 4000);
     },
     stopAutoRefresh() {
       if (this.refreshTimer) {
@@ -1740,19 +1946,45 @@ export default {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
+  pointer-events: auto;
 }
 
 .hud-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  padding: 0.28rem 0.65rem;
+  padding: 0.3rem 0.72rem;
   border-radius: 999px;
-  background-color: rgba(15, 23, 42, 0.85);
+  background-color: rgba(15, 23, 42, 0.88);
   border: 1px solid rgba(51, 65, 85, 0.85);
   font-size: 0.76rem;
   font-weight: 600;
-  color: var(--color-text-primary);
+  color: #f1f5f9;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+.hud-chip:hover {
+  border-color: rgba(163, 230, 53, 0.65);
+  background-color: rgba(30, 41, 59, 0.95);
+}
+
+.hud-chip.active {
+  background-color: rgba(132, 204, 22, 0.22);
+  border-color: #a3e635;
+  color: #bef264;
+  box-shadow: 0 0 10px rgba(132, 204, 22, 0.28);
+}
+
+.hud-chip-clear {
+  background-color: rgba(127, 29, 29, 0.32);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.hud-chip-clear:hover {
+  border-color: #f87171;
+  background-color: rgba(127, 29, 29, 0.5);
 }
 
 .hud-dot {

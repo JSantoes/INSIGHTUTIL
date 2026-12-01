@@ -50,9 +50,80 @@ BOOTSTRAP_KEY = os.getenv("AGENT_BOOTSTRAP_KEY", "")
 DIRETORIO_ATUAL = os.path.dirname(os.path.abspath(__file__))
 ARQUIVO_CONFIG = os.path.join(DIRETORIO_ATUAL, "agente_config.json")
 INTERVALO_SEGUNDOS = 2
+INTERVALO_SYNC_DOMINIOS = 30
 URL_WEBSOCKET = URL_BASE.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
 URL_WEBSOCKET = f"{URL_WEBSOCKET.split('/api/v1', 1)[0]}/ws/agente"
 BACKOFF_MAXIMO_SEGUNDOS = 30
+BLOCKLIST_START = "# >>> INSIGHTUTIL-BLOCKLIST-START >>>"
+BLOCKLIST_END = "# <<< INSIGHTUTIL-BLOCKLIST-END <<<"
+
+
+def _caminho_arquivo_hosts():
+    if platform.system().lower() == "windows":
+        return Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "drivers" / "etc" / "hosts"
+    return Path("/etc/hosts")
+
+
+def sincronizar_dominios_bloqueados(ultimo_conjunto=None):
+    """
+    Consulta domínios bloqueados ativos para este host e sincroniza um bloco
+    gerenciado no arquivo hosts do SO (se o agente tiver permissão de escrita).
+    """
+    api_key = ler_api_key_cache()
+    if not api_key:
+        return ultimo_conjunto
+    try:
+        resp = requests.get(
+            f"{URL_BASE}/dominios-bloqueados/agente/ativos",
+            headers={"X-Agent-Key": api_key},
+            timeout=5,
+        )
+        if resp.status_code != 200:
+            return ultimo_conjunto
+        dominios = sorted(set(resp.json().get("dominios") or []))
+    except Exception:
+        return ultimo_conjunto
+
+    if ultimo_conjunto is not None and dominios == ultimo_conjunto:
+        return dominios
+
+    hosts_path = _caminho_arquivo_hosts()
+    try:
+        conteudo_atual = hosts_path.read_text(encoding="utf-8", errors="ignore")
+        linhas_limpas = []
+        dentro_bloco = False
+        for linha in conteudo_atual.splitlines():
+            if linha.strip() == BLOCKLIST_START:
+                dentro_bloco = True
+                continue
+            if linha.strip() == BLOCKLIST_END:
+                dentro_bloco = False
+                continue
+            if not dentro_bloco:
+                linhas_limpas.append(linha)
+
+        if dominios:
+            bloco = [BLOCKLIST_START]
+            for dom in dominios:
+                bloco.append(f"0.0.0.0 {dom}")
+                bloco.append(f"0.0.0.0 www.{dom}")
+            bloco.append(BLOCKLIST_END)
+            if linhas_limpas and linhas_limpas[-1].strip() != "":
+                linhas_limpas.append("")
+            linhas_limpas.extend(bloco)
+
+        hosts_path.write_text("\n".join(linhas_limpas) + "\n", encoding="utf-8")
+        logger.info(f"🛡️ Bloqueio de domínios sincronizado ({len(dominios)} domínio(s) ativo(s)).")
+    except PermissionError:
+        if ultimo_conjunto is None and dominios:
+            logger.warning(
+                f"⚠️ {len(dominios)} domínio(s) bloqueado(s) recebido(s), mas sem permissão "
+                f"de administrador para alterar {hosts_path}."
+            )
+    except Exception as exc:
+        logger.warning(f"Falha ao aplicar blocklist de domínios: {exc}")
+
+    return dominios
 
 
 def ler_api_key_cache():
@@ -384,9 +455,16 @@ def coletar_e_enviar(id_host):
     conexao = None
     ultimo_net_io = psutil.net_io_counters()
     ultimo_tempo_net = time.monotonic()
+    ultimo_sync_dominios = 0.0
+    ultimo_conjunto_dominios = None
     
     while True:
         try:
+            agora_sync = time.monotonic()
+            if (agora_sync - ultimo_sync_dominios) >= INTERVALO_SYNC_DOMINIOS:
+                ultimo_conjunto_dominios = sincronizar_dominios_bloqueados(ultimo_conjunto_dominios)
+                ultimo_sync_dominios = agora_sync
+
             # ========== COLETA MÉTRICAS ==========
             cpu_percentual = psutil.cpu_percent(interval=1)
             ram = psutil.virtual_memory()

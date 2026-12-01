@@ -76,6 +76,7 @@ class SystemModel {
   // ====== Topologia / Faixas de Utilização ======
   getUtilizationColor(percent, status = 'online') {
     if (
+      status === 'warning' ||
       status === 'offline' ||
       status === 'sem_dados' ||
       status === 'unknown' ||
@@ -94,6 +95,7 @@ class SystemModel {
 
   getUtilizationLevel(percent, status = 'online') {
     if (
+      status === 'warning' ||
       status === 'offline' ||
       status === 'sem_dados' ||
       status === 'unknown' ||

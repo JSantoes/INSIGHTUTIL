@@ -144,3 +144,43 @@
   --color-text-secondary: var(--text-secondary);
   --color-border:         var(--border-card);
 }
+
+/* ==========================================================================
+   Tema Claro (ativado via Configurações -> Tema Escuro desativado)
+   ========================================================================== */
+:root[data-theme="light"] {
+  --bg-body:        #f1f5f9;
+  --bg-window:      #ffffff;
+  --bg-topbar:      #ffffff;
+  --bg-card:        #ffffff;
+  --bg-card-hover:  #f8fafc;
+  --bg-panel:       #f8fafc;
+  --bg-chip:        #e2e8f0;
+  --bg-code:        #f1f5f9;
+  --bg-progress:    #e2e8f0;
+  --bg-nav-hover:   rgba(15, 23, 42, 0.05);
+
+  --border-subtle:     #cbd5e1;
+  --border-card:       #cbd5e1;
+  --border-card-hover: #94a3b8;
+
+  --lime-400:          #4d7c0f;
+  --lime-500:          #3f6212;
+  --lime-600:          #365314;
+  --lime-bg:           rgba(77, 124, 15, 0.10);
+  --lime-bg-active:    rgba(77, 124, 15, 0.16);
+  --lime-bg-hover:     rgba(77, 124, 15, 0.22);
+  --lime-border:       rgba(77, 124, 15, 0.45);
+
+  --text-primary:     #0f172a;
+  --text-description: #334155;
+  --text-secondary:   #475569;
+  --text-muted:       #64748b;
+
+  --crit-bg: rgba(220, 38, 38, 0.10);  --crit-border: #dc2626;  --crit-text: #b91c1c;
+  --high-bg: rgba(217, 119, 6, 0.12);  --high-border: #d97706;  --high-text: #b45309;
+  --med-bg:  rgba(2, 132, 199, 0.10);  --med-border:  #0284c7;  --med-text:  #0369a1;
+  --low-bg:  rgba(77, 124, 15, 0.12);  --low-border:  #4d7c0f;  --low-text:  #3f6212;
+
+  --shadow-status-dot: 0 0 6px rgba(77, 124, 15, 0.45);
+}

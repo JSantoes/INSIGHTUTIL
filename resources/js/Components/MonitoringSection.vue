@@ -190,7 +190,7 @@
                   @change="atribuirSetor(selectedHost.id_host, $event.target.value)"
                 >
                   <option value="">(Nenhum)</option>
-                  <option v-for="s in setores" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
+                  <option v-for="s in setoresAtivos" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
                 </select>
               </div>
             </div>
@@ -210,7 +210,7 @@
                 <span class="resource-value">{{ metricValue(selectedHost, 'cpu_uso').toFixed(1) }}%</span>
               </div>
               <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: metricValue(selectedHost, 'cpu_uso') + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'cpu_uso'), 50, 75) }"></div>
+                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'cpu_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'cpu_uso'), Math.max(cpuThreshold - 20, 40), cpuThreshold) }"></div>
               </div>
             </div>
 
@@ -220,7 +220,7 @@
                 <span class="resource-value">{{ metricValue(selectedHost, 'ram_uso').toFixed(1) }}%</span>
               </div>
               <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: metricValue(selectedHost, 'ram_uso') + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'ram_uso'), 70, 85) }"></div>
+                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'ram_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'ram_uso'), Math.max(memoryThreshold - 15, 50), memoryThreshold) }"></div>
               </div>
             </div>
 
@@ -230,7 +230,7 @@
                 <span class="resource-value">{{ metricValue(selectedHost, 'disco_uso').toFixed(1) }}%</span>
               </div>
               <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: metricValue(selectedHost, 'disco_uso') + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'disco_uso'), 70, 85) }"></div>
+                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'disco_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'disco_uso'), 70, 85) }"></div>
               </div>
             </div>
           </div>
@@ -244,6 +244,7 @@
 import MetricCard from './MetricCard.vue';
 import SystemController from '../Utils/SystemController';
 import SystemModel from '../Utils/SystemModel';
+import { getSettings, onSettingsChanged } from '../Utils/settingsStore';
 
 export default {
   name: 'MonitoringSection',
@@ -251,8 +252,13 @@ export default {
     MetricCard
   },
   data() {
+    const cfg = getSettings();
     return {
-      autoRefresh: true,
+      autoRefresh: cfg.autoUpdate,
+      refreshIntervalMs: cfg.refreshInterval,
+      cpuThreshold: cfg.cpuThreshold,
+      memoryThreshold: cfg.memoryThreshold,
+      unsubscribeSettings: null,
       refreshInterval: null,
       loading: true,
       model: new SystemModel(),
@@ -268,8 +274,11 @@ export default {
       const total = this.hosts.length;
       const online = this.hosts.filter(h => h.status === 'online').length;
       const warning = this.hosts.filter(h => h.status === 'warning').length;
-      const offline = this.hosts.filter(h => h.status === 'offline').length;
+      const offline = this.hosts.filter(h => h.status === 'offline' || h.status === 'unknown').length;
       return { total, online, warning, offline };
+    },
+    setoresAtivos() {
+      return this.setores.filter(s => s.ativo);
     },
     filteredHosts() {
       if (this.filtroSetor === '') return this.hosts;
@@ -292,9 +301,21 @@ export default {
     if (this.autoRefresh) {
       this.startAutoRefresh();
     }
+    this.unsubscribeSettings = onSettingsChanged((cfg) => {
+      this.refreshIntervalMs = cfg.refreshInterval;
+      this.cpuThreshold = cfg.cpuThreshold;
+      this.memoryThreshold = cfg.memoryThreshold;
+      this.autoRefresh = cfg.autoUpdate;
+      if (this.autoRefresh) {
+        this.startAutoRefresh();
+      } else {
+        this.stopAutoRefresh();
+      }
+    });
   },
   beforeUnmount() {
     this.stopAutoRefresh();
+    if (this.unsubscribeSettings) this.unsubscribeSettings();
   },
   methods: {
     async loadSystemData() {
@@ -341,10 +362,10 @@ export default {
       }
     },
     startAutoRefresh() {
-      // 4s para acompanhar o intervalo do agente v0.2
+      this.stopAutoRefresh();
       this.refreshInterval = setInterval(() => {
         this.loadSystemData();
-      }, 4000);
+      }, this.refreshIntervalMs || 4000);
     },
     stopAutoRefresh() {
       if (this.refreshInterval) {
@@ -375,7 +396,7 @@ export default {
         if (t && (!ts || new Date(t) > new Date(ts))) ts = t;
       }
       if (!ts) return 'Sem dados';
-      const diffMs = Date.now() - new Date(ts).getTime();
+      const diffMs = Math.max(Date.now() - new Date(ts).getTime(), 0);
       const sec = Math.floor(diffMs / 1000);
       if (sec < 60) return `há ${sec}s`;
       const min = Math.floor(sec / 60);
