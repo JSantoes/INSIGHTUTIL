@@ -24,6 +24,7 @@ import platform
 from pathlib import Path
 from urllib.parse import urlparse
 from dotenv import load_dotenv
+import certifi
 import psutil
 import requests
 import websocket
@@ -217,7 +218,7 @@ def solicitar_nova_agent_key(id_host):
         f"{URL_RAIZ}/auth/agent-key",
         json={"id_host": id_host},
         headers=headers_bootstrap,
-        timeout=5,
+        timeout=35,
     )
     resp_key.raise_for_status()
     nova_chave = resp_key.json()["api_key"]
@@ -349,7 +350,7 @@ def aguardar_backend(timeout_total=30, intervalo=1.5):
     return False
 
 
-def auto_registrar():
+def auto_registrar(raise_on_error: bool = False):
     """
     Fase 1: Auto-Discovery e Registro do Host na API
     
@@ -360,13 +361,17 @@ def auto_registrar():
     4. Se não existe, registra como novo host
     5. Salva arquivo JSON como cache (opcional, recuperável)
     """
+    def _fail(msg: str):
+        logger.error(msg)
+        if raise_on_error:
+            raise RuntimeError(msg)
+        sys.exit(1)
+
     aguardar_backend()
     interface_name, mac_real = obter_mac_ativo_filtrado()
     
     if not mac_real:
-        logger.error("❌ CRÍTICO: Não foi possível obter MAC address válido!")
-        logger.error("   Verifique se há interface de rede ativa com tráfego.")
-        sys.exit(1)
+        _fail("Não foi possível obter MAC address válido. Verifique se há interface de rede ativa com tráfego.")
     
     logger.info(f"MAC Address obtido: {mac_real} (Interface: {interface_name})")
 
@@ -380,7 +385,7 @@ def auto_registrar():
                 f"{URL_BASE}/hosts/validar-mac",
                 params={"mac_address": mac_real},
                 headers={"X-Agent-Key": api_key},
-                timeout=5
+                timeout=35
             )
             if resp.status_code == 200:
                 host_data = resp.json()
@@ -396,9 +401,7 @@ def auto_registrar():
             api_key = ""
 
     if not BOOTSTRAP_KEY:
-        logger.error("❌ CRÍTICO: Variável AGENT_BOOTSTRAP_KEY não configurada no arquivo .env!")
-        logger.error("   Adicione AGENT_BOOTSTRAP_KEY=<chave-secreta> ao .env e reinicie o backend.")
-        sys.exit(1)
+        _fail("Chave de vínculo / AGENT_BOOTSTRAP_KEY não configurada.")
 
     try:
         logger.info("Validando host no banco com chave bootstrap...")
@@ -406,12 +409,10 @@ def auto_registrar():
             f"{URL_BASE}/hosts/validar-mac",
             params={"mac_address": mac_real},
             headers=headers_bootstrap,
-            timeout=5
+            timeout=35
         )
         if resp.status_code == 401:
-            logger.error("❌ Chave bootstrap rejeitada pelo servidor (401 Unauthorized).")
-            logger.error("   Verifique se AGENT_BOOTSTRAP_KEY no .env corresponde à carregada pelo backend.")
-            sys.exit(1)
+            _fail("Chave de vínculo / bootstrap rejeitada pelo servidor (401 Unauthorized).")
         if resp.status_code == 200:
             host_data = resp.json()
             id_host = host_data["id_host"]
@@ -420,12 +421,15 @@ def auto_registrar():
             api_key = solicitar_nova_agent_key(id_host)
             salvar_config_cache(id_host, mac_real, interface_name, api_key)
             return id_host
+    except RuntimeError:
+        raise
     except Exception as e:
         logger.warning(f"Erro ao validar no banco com bootstrap: {e}")
 
     logger.info("Host não encontrado. Registrando como novo...")
 
     nome_comercial_cpu = cpuinfo.get_cpu_info()['brand_raw']
+    disco_raiz = (os.getenv("SystemDrive", "C:") + "\\") if platform.system().lower() == "windows" else "/"
 
     dados_host = {
         "nome": platform.node(),
@@ -435,7 +439,7 @@ def auto_registrar():
         "ram_total_gb": round(psutil.virtual_memory().total / (1024 ** 3)),
         "cpu_modelo": str(nome_comercial_cpu),
         "cpu_nucleos": psutil.cpu_count(logical=True),
-        "armazenamento_total_gb": round(psutil.disk_usage('/').total / (1024 ** 3)),
+        "armazenamento_total_gb": round(psutil.disk_usage(disco_raiz).total / (1024 ** 3)),
         "gpu_modelo": "N/A"
     }
 
@@ -444,7 +448,7 @@ def auto_registrar():
             f"{URL_BASE}/hosts/registrar",
             json=dados_host,
             headers=headers_bootstrap,
-            timeout=5
+            timeout=35
         )
         resposta.raise_for_status()
 
@@ -457,9 +461,7 @@ def auto_registrar():
         return novo_id
     
     except Exception as e:
-        logger.error(f"❌ Falha ao registrar na API: {e}")
-        logger.error("   Verifique se o servidor FastAPI está rodando em http://127.0.0.1:8000")
-        sys.exit(1)
+        _fail(f"Falha ao registrar na API ({URL_BASE}): {e}")
  
  
 def conectar_websocket(id_host, api_key=None, stop_event=None):
@@ -470,9 +472,12 @@ def conectar_websocket(id_host, api_key=None, stop_event=None):
         try:
             if not chave:
                 chave = solicitar_nova_agent_key(id_host)
+            ws_kwargs = {"timeout": 30}
+            if URL_WEBSOCKET.startswith("wss://"):
+                ws_kwargs["sslopt"] = {"ca_certs": certifi.where()}
             conexao = websocket.create_connection(
                 f"{URL_WEBSOCKET}?id_host={id_host}",
-                timeout=10,
+                **ws_kwargs,
             )
             conexao.send(json.dumps({"auth": {"x_agent_key": chave}}))
             resposta_auth = json.loads(conexao.recv())

@@ -18,6 +18,7 @@ import logging
 import os
 import secrets
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -28,6 +29,7 @@ import webbrowser
 from pathlib import Path
 
 import bcrypt
+import certifi
 import psycopg2
 import tkinter as tk
 from tkinter import messagebox, scrolledtext, ttk
@@ -790,7 +792,8 @@ class InsightUtilLauncherApp:
                         headers["X-Oracle-Key"] = oracle_key
 
                     req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
-                    with urllib.request.urlopen(req, timeout=8):
+                    ctx = ssl.create_default_context(cafile=certifi.where()) if endpoint.startswith("https://") else None
+                    with urllib.request.urlopen(req, timeout=20, context=ctx):
                         pass
                 except urllib.error.HTTPError as http_err:
                     if http_err.code == 404:

@@ -12,12 +12,14 @@ import importlib.util
 import json
 import logging
 import os
+import ssl
 import sys
 import threading
 import time
 import urllib.request
 from pathlib import Path
 
+import certifi
 import tkinter as tk
 from tkinter import messagebox, scrolledtext
 
@@ -315,15 +317,33 @@ class InsightUtilAgentGUI:
     def test_connection(self):
         cfg = self._save_settings()
         url = f"{cfg['server_url']}/api/v1/health"
-        try:
-            with urllib.request.urlopen(url, timeout=5) as resp:
-                if resp.status == 200:
-                    self._log(f"[OK] Instância acessível em {cfg['server_url']}")
-                    messagebox.showinfo("Conexão OK", f"Servidor InsightUtil acessível em:\n{cfg['server_url']}")
-                    return
-        except Exception as exc:
-            self._log(f"[ERRO] Falha ao acessar {url}: {exc}")
-            messagebox.showerror("Sem conexão", f"Não foi possível conectar em {cfg['server_url']}:\n\n{exc}")
+        self._log(f"Testando conexão em {url} (serviços gratuitos podem levar até 30s para despertar)...")
+
+        def _probe():
+            try:
+                ctx = ssl.create_default_context(cafile=certifi.where()) if url.startswith("https://") else None
+                with urllib.request.urlopen(url, timeout=35, context=ctx) as resp:
+                    if resp.status == 200:
+                        self._log(f"[OK] Instância acessível em {cfg['server_url']}")
+                        self.root.after(
+                            0,
+                            lambda: messagebox.showinfo(
+                                "Conexão OK",
+                                f"Servidor InsightUtil acessível em:\n{cfg['server_url']}",
+                            ),
+                        )
+                        return
+            except Exception as exc:
+                self._log(f"[ERRO] Falha ao acessar {url}: {exc}")
+                self.root.after(
+                    0,
+                    lambda e=exc: messagebox.showerror(
+                        "Sem conexão",
+                        f"Não foi possível conectar em {cfg['server_url']}:\n\n{e}",
+                    ),
+                )
+
+        threading.Thread(target=_probe, daemon=True).start()
 
     def toggle_agent(self):
         if self.running:
@@ -354,7 +374,7 @@ class InsightUtilAgentGUI:
                     api_base_url=cfg["api_base_url"],
                     bootstrap_key=cfg["bootstrap_key"],
                 )
-                host_id = self.agent_mod.auto_registrar()
+                host_id = self.agent_mod.auto_registrar(raise_on_error=True)
                 self._log(f"Dispositivo registrado com sucesso (Host #{host_id}). Iniciando telemetria em tempo real...")
                 self.agent_mod.coletar_e_enviar(
                     host_id,
