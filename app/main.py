@@ -34,8 +34,11 @@ from app.routers import (
     usuarios,
     websocket,
 )
+from sqlalchemy import func, select
+from app.core.tenant import get_oracle_email, is_oracle_mode_enabled
+from app.models.models import Usuario
 from app.services.Auth.auth_router import router as auth_router
-from app.services.database import check_db_connection, engine
+from app.services.database import AsyncSessionLocal, check_db_connection, engine
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +58,48 @@ if _render_url and _render_url not in ALLOWED_ORIGINS:
     ALLOWED_ORIGINS.append(_render_url)
 
 
+async def _sincronizar_oraculo_startup() -> None:
+    """Promove automaticamente o usuário Oráculo no boot quando ENABLE_ORACLE_MODE=true."""
+    if not is_oracle_mode_enabled():
+        return
+    oracle_email = get_oracle_email()
+    try:
+        async with AsyncSessionLocal() as db:
+            if oracle_email:
+                alvo = (
+                    await db.execute(select(Usuario).where(func.lower(Usuario.email) == oracle_email))
+                ).scalar_one_or_none()
+                if alvo and alvo.papel != "oraculo":
+                    alvo.papel = "oraculo"
+                    db.add(alvo)
+                    await db.commit()
+                    logger.info("Perfil Oráculo aplicado automaticamente para %s.", alvo.email)
+                elif alvo:
+                    logger.info("Perfil Oráculo já ativo para %s.", alvo.email)
+                else:
+                    logger.info("ORACLE_EMAIL='%s' configurado (aguardando cadastro desse e-mail).", oracle_email)
+            else:
+                total_oraculos = (
+                    await db.execute(select(func.count(Usuario.id_user)).where(Usuario.papel == "oraculo"))
+                ).scalar() or 0
+                if total_oraculos == 0:
+                    primeiro = (
+                        await db.execute(
+                            select(Usuario)
+                            .where(Usuario.papel == "admin", Usuario.ativo.is_(True))
+                            .order_by(Usuario.id_user.asc())
+                            .limit(1)
+                        )
+                    ).scalar_one_or_none()
+                    if primeiro:
+                        primeiro.papel = "oraculo"
+                        db.add(primeiro)
+                        await db.commit()
+                        logger.info("Perfil Oráculo aplicado ao primeiro admin (%s).", primeiro.email)
+    except Exception as exc:
+        logger.warning("Aviso ao sincronizar perfil Oráculo no startup: %s", exc)
+
+
 # ── Lifespan ───────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -62,6 +107,7 @@ async def lifespan(app: FastAPI):
     if not await check_db_connection():
         raise RuntimeError("Startup abortado: banco de dados inacessível.")
     logger.info("Conexão com o PostgreSQL estabelecida.")
+    await _sincronizar_oraculo_startup()
     yield
     await engine.dispose()
     logger.info("Conexões com o banco encerradas.")

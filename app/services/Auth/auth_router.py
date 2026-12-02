@@ -21,7 +21,7 @@ from app.core.security import (
     verify_password,
 )
 from app.core.security_middleware import get_client_ip
-from app.core.tenant import assert_same_org, is_oracle, is_oracle_mode_enabled
+from app.core.tenant import assert_same_org, get_oracle_email, is_oracle, is_oracle_mode_enabled
 from app.crud import auditoria as crud_auditoria
 from app.crud import organizacoes as crud_orgs
 from app.crud.agent_keys import (
@@ -64,10 +64,46 @@ def _deve_ser_oraculo(total_usuarios: int, email_norm: str) -> bool:
     """
     if not is_oracle_mode_enabled():
         return False
-    oracle_email = os.getenv("ORACLE_EMAIL", "").strip().lower()
+    oracle_email = get_oracle_email()
     if oracle_email:
         return email_norm == oracle_email
     return total_usuarios == 0
+
+
+async def sincronizar_papel_oraculo_usuario(db: AsyncSession, usuario: Usuario) -> bool:
+    """
+    Garante que o usuário configurado em ORACLE_EMAIL (ou o primeiro admin quando
+    ORACLE_EMAIL não estiver definido e não houver nenhum oráculo) receba papel='oraculo'
+    automaticamente no login/refresh, sem precisar de acesso ao Shell/SQL no Render.
+    """
+    if not is_oracle_mode_enabled() or usuario is None or usuario.papel == "oraculo":
+        return False
+
+    oracle_email = get_oracle_email()
+    email_norm = (usuario.email or "").strip().lower()
+
+    if oracle_email:
+        if email_norm != oracle_email:
+            return False
+    else:
+        total_oraculos = (
+            await db.execute(select(func.count(Usuario.id_user)).where(Usuario.papel == "oraculo"))
+        ).scalar() or 0
+        if total_oraculos > 0:
+            return False
+        primeiro_admin_id = (
+            await db.execute(
+                select(func.min(Usuario.id_user)).where(Usuario.papel == "admin", Usuario.ativo.is_(True))
+            )
+        ).scalar()
+        if primeiro_admin_id != usuario.id_user:
+            return False
+
+    usuario.papel = "oraculo"
+    db.add(usuario)
+    await db.flush()
+    await db.refresh(usuario)
+    return True
 
 PASSWORD_LETTER_RE = re.compile(r"[A-Za-z]")
 PASSWORD_DIGIT_RE = re.compile(r"\d")
@@ -265,6 +301,8 @@ async def login(
             detail="Usuário inativo",
         )
 
+    await sincronizar_papel_oraculo_usuario(db, usuario)
+
     access_token = create_access_token({
         "sub": str(usuario.id_user),
         "papel": usuario.papel,
@@ -328,6 +366,8 @@ async def refresh(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário inválido ou inativo",
         )
+
+    await sincronizar_papel_oraculo_usuario(db, usuario)
 
     await revogar_refresh_token(db, token_hash)
 

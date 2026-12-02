@@ -13,8 +13,19 @@ from fastapi import HTTPException, status
 from app.models.models import Usuario
 
 
+def _clean_env(name: str, default: str = "") -> str:
+    raw = os.getenv(name, default)
+    if raw is None:
+        return default
+    return raw.strip().strip('"').strip("'").strip()
+
+
 def is_oracle_mode_enabled() -> bool:
-    return os.getenv("ENABLE_ORACLE_MODE", "true").strip().lower() in ("true", "1", "yes")
+    return _clean_env("ENABLE_ORACLE_MODE", "true").lower() in ("true", "1", "yes", "sim")
+
+
+def get_oracle_email() -> str:
+    return _clean_env("ORACLE_EMAIL", "").lower()
 
 
 def is_oracle(user: Usuario | None) -> bool:
