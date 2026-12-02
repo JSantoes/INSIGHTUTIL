@@ -56,6 +56,10 @@ agent_msi = OUTPUT_DIR / "InsightUtil-Agente.msi"
 if agent_msi.is_file():
     include_files.append((str(agent_msi), "installers/InsightUtil-Agente.msi"))
 
+default_cfg = ROOT / "packaging" / "default_config.json"
+if default_cfg.is_file():
+    include_files.append((str(default_cfg), "default_config.json"))
+
 build_exe_options = {
     "build_exe": str(ROOT / "installers" / "build" / "server"),
     "path": [str(ROOT), *sys.path],

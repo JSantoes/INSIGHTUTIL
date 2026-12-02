@@ -21,7 +21,7 @@ from app.core.security import (
     verify_password,
 )
 from app.core.security_middleware import get_client_ip
-from app.core.tenant import assert_same_org, is_oracle
+from app.core.tenant import assert_same_org, is_oracle, is_oracle_mode_enabled
 from app.crud import auditoria as crud_auditoria
 from app.crud import organizacoes as crud_orgs
 from app.crud.agent_keys import (
@@ -54,6 +54,20 @@ router = APIRouter(prefix="/auth", tags=["Autenticação"])
 ENV = os.getenv("ENV", "development")
 COOKIE_SECURE_ENV = os.getenv("COOKIE_SECURE", "").strip().lower()
 REFRESH_TOKEN_EXPIRE_HOURS = int(os.getenv("REFRESH_TOKEN_EXPIRE_HOURS", 8))
+
+
+def _deve_ser_oraculo(total_usuarios: int, email_norm: str) -> bool:
+    """
+    Promove automaticamente para 'oraculo' quando ENABLE_ORACLE_MODE=true e:
+    - é o primeiro usuário de um banco recém-criado (ex.: novo deploy no Render), ou
+    - o e-mail corresponde à variável ORACLE_EMAIL configurada no ambiente.
+    """
+    if not is_oracle_mode_enabled():
+        return False
+    oracle_email = os.getenv("ORACLE_EMAIL", "").strip().lower()
+    if oracle_email:
+        return email_norm == oracle_email
+    return total_usuarios == 0
 
 PASSWORD_LETTER_RE = re.compile(r"[A-Za-z]")
 PASSWORD_DIGIT_RE = re.compile(r"\d")
@@ -123,6 +137,9 @@ async def signup_nova_instancia(
             detail="Este e-mail já está cadastrado.",
         )
 
+    total_usuarios = (await db.execute(select(func.count(Usuario.id_user)))).scalar() or 0
+    papel_inicial = "oraculo" if _deve_ser_oraculo(total_usuarios, email_norm) else "admin"
+
     org, raw_enrollment_key = await crud_orgs.criar_organizacao(
         db,
         nome=dados.nome_organizacao,
@@ -134,7 +151,7 @@ async def signup_nova_instancia(
         nome=dados.nome.strip(),
         email=email_norm,
         senha_hash=hash_password(dados.senha),
-        papel="admin",
+        papel=papel_inicial,
         ativo=True,
         consentimento_lgpd=True,
         consentimento_lgpd_em=datetime.now(),
@@ -195,7 +212,9 @@ async def register(
             )
         id_org_alvo = current_user.id_org
     else:
-        dados = dados.model_copy(update={"papel": "admin"})
+        email_norm = dados.email.strip().lower()
+        papel_inicial = "oraculo" if _deve_ser_oraculo(0, email_norm) else "admin"
+        dados = dados.model_copy(update={"papel": papel_inicial})
         org_padrao = await crud_orgs.get_organizacao_padrao(db)
         if not org_padrao:
             org_padrao, _ = await crud_orgs.criar_organizacao(db, "Instância Principal", "web")

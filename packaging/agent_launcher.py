@@ -101,6 +101,16 @@ def _is_windows_autostart_enabled() -> bool:
         return False
 
 
+def _read_default_config() -> dict:
+    for candidate in (_BASE_DIR / "default_config.json", _BASE_DIR / "packaging" / "default_config.json"):
+        if candidate.is_file():
+            try:
+                return json.loads(candidate.read_text(encoding="utf-8"))
+            except Exception:
+                return {}
+    return {}
+
+
 class InsightUtilAgentGUI:
     def __init__(self, root: tk.Tk, start_minimized: bool = False):
         self.root = root
@@ -125,15 +135,19 @@ class InsightUtilAgentGUI:
         self.running = False
         self.agent_mod = None
 
+        defaults = _read_default_config()
         saved = self._read_settings()
-        self.var_server_url = tk.StringVar(value=saved.get("server_url", "http://localhost:8000"))
-        self.var_bootstrap_key = tk.StringVar(value=saved.get("bootstrap_key", ""))
+        default_url = (defaults.get("server_url") or "http://localhost:8000").strip()
+        default_key = (defaults.get("bootstrap_key") or "").strip()
+
+        self.var_server_url = tk.StringVar(value=saved.get("server_url") or default_url)
+        self.var_bootstrap_key = tk.StringVar(value=saved.get("bootstrap_key") or default_key)
         self.var_autostart = tk.BooleanVar(value=saved.get("autostart", _is_windows_autostart_enabled()))
 
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
-        if saved.get("server_url") and saved.get("bootstrap_key"):
+        if self.var_server_url.get().strip() and self.var_bootstrap_key.get().strip():
             self.start_agent()
             if start_minimized:
                 self.root.iconify()

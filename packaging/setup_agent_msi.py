@@ -16,6 +16,10 @@ include_files = [
     (str(ICON_PATH), "assets/insightutil.ico"),
 ]
 
+default_cfg = ROOT / "packaging" / "default_config.json"
+if default_cfg.is_file():
+    include_files.append((str(default_cfg), "default_config.json"))
+
 build_exe_options = {
     "build_exe": str(ROOT / "installers" / "build" / "agente"),
     "packages": [

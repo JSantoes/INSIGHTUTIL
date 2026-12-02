@@ -421,9 +421,21 @@ class SystemController {
     return await this._get('/api/v1/downloads/disponiveis');
   }
 
-  async baixarInstaladorMsi(tipo = 'agente') {
-    const endpoint = tipo === 'setup' ? '/api/v1/downloads/setup-msi' : '/api/v1/downloads/agente-msi';
+  async baixarInstaladorMsi(tipo = 'agente', externalUrl = null) {
     const filename = tipo === 'setup' ? 'InsightUtil-Setup.msi' : 'InsightUtil-Agente.msi';
+    if (externalUrl) {
+      const a = document.createElement('a');
+      a.href = externalUrl;
+      a.download = filename;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return filename;
+    }
+
+    const endpoint = tipo === 'setup' ? '/api/v1/downloads/setup-msi' : '/api/v1/downloads/agente-msi';
     const url = `${this.getApiUrl()}${endpoint}`;
     const resp = await auth.apiFetch(url);
     if (!resp.ok) {

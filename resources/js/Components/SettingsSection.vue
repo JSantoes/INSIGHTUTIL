@@ -1313,7 +1313,8 @@ export default {
       this.downloadingMsi = tipo;
       this.downloadFeedback = '';
       try {
-        const filename = await this.controller.baixarInstaladorMsi(tipo);
+        const externalUrl = this.instaladoresInfo?.instaladores?.[tipo]?.external_url || null;
+        const filename = await this.controller.baixarInstaladorMsi(tipo, externalUrl);
         this.downloadFeedback = `Download de "${filename}" iniciado.`;
         this.downloadFeedbackType = 'success';
       } catch (err) {

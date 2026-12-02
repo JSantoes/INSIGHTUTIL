@@ -8,7 +8,7 @@ import socket
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
@@ -66,27 +66,57 @@ def _sugerir_url_instancia(request: Request) -> str:
     return f"{scheme}://{host}"
 
 
-def _descrever_msi(filename: str, download_path: str) -> dict:
+def _external_msi_url(tipo: str) -> str:
+    env_key = "AGENT_MSI_DOWNLOAD_URL" if tipo == "agente" else "SETUP_MSI_DOWNLOAD_URL"
+    return os.getenv(env_key, "").strip()
+
+
+def _descrever_msi(filename: str, download_path: str, tipo: str) -> dict:
     path: Path | None = find_installer_file(filename)
-    if path is None:
+    if path is not None:
+        size = path.stat().st_size
         return {
-            "disponivel": False,
+            "disponivel": True,
             "arquivo": filename,
             "versao": APP_VERSION,
-            "tamanho_bytes": 0,
-            "tamanho_mb": 0.0,
-            "sha256": None,
+            "tamanho_bytes": size,
+            "tamanho_mb": round(size / (1024 * 1024), 2),
+            "sha256": _sha256_file(path),
             "download_url": download_path,
+            "external_url": None,
+            "origem": "local",
         }
-    size = path.stat().st_size
+
+    ext_url = _external_msi_url(tipo)
+    if ext_url:
+        sha_env = os.getenv("AGENT_MSI_SHA256" if tipo == "agente" else "SETUP_MSI_SHA256", "").strip() or None
+        mb_raw = os.getenv("AGENT_MSI_SIZE_MB" if tipo == "agente" else "SETUP_MSI_SIZE_MB", "").strip()
+        try:
+            tamanho_mb = round(float(mb_raw), 2) if mb_raw else 0.0
+        except ValueError:
+            tamanho_mb = 0.0
+        return {
+            "disponivel": True,
+            "arquivo": filename,
+            "versao": APP_VERSION,
+            "tamanho_bytes": int(tamanho_mb * 1024 * 1024) if tamanho_mb else 0,
+            "tamanho_mb": tamanho_mb,
+            "sha256": sha_env,
+            "download_url": download_path,
+            "external_url": ext_url,
+            "origem": "externo",
+        }
+
     return {
-        "disponivel": True,
+        "disponivel": False,
         "arquivo": filename,
         "versao": APP_VERSION,
-        "tamanho_bytes": size,
-        "tamanho_mb": round(size / (1024 * 1024), 2),
-        "sha256": _sha256_file(path),
+        "tamanho_bytes": 0,
+        "tamanho_mb": 0.0,
+        "sha256": None,
         "download_url": download_path,
+        "external_url": None,
+        "origem": "indisponivel",
     }
 
 
@@ -119,8 +149,8 @@ async def listar_instaladores_disponiveis(
         "bootstrap_key": bootstrap_key if is_oracle(current_user) else None,
         "pode_gerar_chave_org": is_admin_or_oracle,
         "instaladores": {
-            "agente": _descrever_msi(AGENT_MSI_NAME, "/api/v1/downloads/agente-msi"),
-            "setup": _descrever_msi(SETUP_MSI_NAME, "/api/v1/downloads/setup-msi"),
+            "agente": _descrever_msi(AGENT_MSI_NAME, "/api/v1/downloads/agente-msi", "agente"),
+            "setup": _descrever_msi(SETUP_MSI_NAME, "/api/v1/downloads/setup-msi", "setup"),
         },
     }
 
@@ -131,11 +161,14 @@ async def baixar_agente_msi(
 ):
     path = find_installer_file(AGENT_MSI_NAME)
     if path is None:
+        ext_url = _external_msi_url("agente")
+        if ext_url:
+            return RedirectResponse(url=ext_url, status_code=302)
         raise HTTPException(
             status_code=404,
             detail=(
-                f"Instalador '{AGENT_MSI_NAME}' ainda não foi gerado. "
-                "Execute .\\build-msi.ps1 para gerar os pacotes MSI."
+                f"Instalador '{AGENT_MSI_NAME}' ainda não foi gerado ou publicado. "
+                "Execute .\\build-msi.ps1 ou configure AGENT_MSI_DOWNLOAD_URL no ambiente."
             ),
         )
     return FileResponse(
@@ -151,11 +184,14 @@ async def baixar_setup_msi(
 ):
     path = find_installer_file(SETUP_MSI_NAME)
     if path is None:
+        ext_url = _external_msi_url("setup")
+        if ext_url:
+            return RedirectResponse(url=ext_url, status_code=302)
         raise HTTPException(
             status_code=404,
             detail=(
-                f"Instalador '{SETUP_MSI_NAME}' ainda não foi gerado. "
-                "Execute .\\build-msi.ps1 para gerar os pacotes MSI."
+                f"Instalador '{SETUP_MSI_NAME}' ainda não foi gerado ou publicado. "
+                "Execute .\\build-msi.ps1 ou configure SETUP_MSI_DOWNLOAD_URL no ambiente."
             ),
         )
     return FileResponse(

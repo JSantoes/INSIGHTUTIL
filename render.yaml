@@ -1,19 +1,16 @@
-# InsightUtil — Render Blueprint (Deploy Escalável em Produção)
+# InsightUtil — Render Blueprint (Configurado para o Plano Gratuito / Free Tier)
 # Documentação: https://render.com/docs/blueprint-spec
+# Nota: No plano Free do Render não existe preDeployCommand, por isso as migrations
+# Alembic são executadas automaticamente na inicialização antes do Uvicorn.
 
 services:
   - type: web
     name: insightutil
     runtime: python
-    plan: starter
+    plan: free
     healthCheckPath: /api/v1/health
-    buildCommand: |
-      pip install --upgrade pip
-      pip install -r requirements.txt
-      npm ci
-      npm run build
-    preDeployCommand: alembic upgrade head
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt && npm ci && npm run build
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     envVars:
       - key: ENV
         value: production
@@ -40,6 +37,18 @@ services:
       # Modo Oráculo (Pré-Lançamento): altere para "false" antes do lançamento oficial público
       - key: ENABLE_ORACLE_MODE
         value: "true"
+      # Opcional: defina seu e-mail para garantir papel "oraculo" no cadastro
+      - key: ORACLE_EMAIL
+        sync: false
+      # Opcional: URLs diretas dos instaladores .msi hospedados (ex.: GitHub Releases)
+      - key: AGENT_MSI_DOWNLOAD_URL
+        sync: false
+      - key: SETUP_MSI_DOWNLOAD_URL
+        sync: false
+      - key: AGENT_MSI_SHA256
+        sync: false
+      - key: SETUP_MSI_SHA256
+        sync: false
       # Conformidade LGPD e Retenção
       - key: METRICS_RETENTION_DAYS
         value: "90"
@@ -48,12 +57,12 @@ services:
       - key: LGPD_DPO_EMAIL
         value: "privacidade@insightutil.local"
       - key: DB_POOL_SIZE
-        value: "10"
+        value: "5"
       - key: DB_MAX_OVERFLOW
-        value: "20"
+        value: "10"
 
 databases:
   - name: insightutil-db
-    plan: starter
+    plan: free
     databaseName: insightutil
     user: insightutil

@@ -13,6 +13,7 @@ Executável principal de `InsightUtil-Setup.msi`:
 """
 
 import importlib.util
+import json
 import logging
 import os
 import secrets
@@ -20,6 +21,7 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -54,6 +56,16 @@ TEXT_PRIMARY = "#f3f4f6"
 TEXT_SECONDARY = "#9ca3af"
 DANGER = "#f87171"
 WARNING = "#fbbf24"
+
+
+def _read_default_config() -> dict:
+    for candidate in (get_app_base_dir() / "default_config.json", _BASE_DIR / "packaging" / "default_config.json"):
+        if candidate.is_file():
+            try:
+                return json.loads(candidate.read_text(encoding="utf-8"))
+            except Exception:
+                return {}
+    return {}
 
 
 def _detect_lan_ip() -> str:
@@ -232,6 +244,8 @@ class InsightUtilLauncherApp:
         self.server_thread: threading.Thread | None = None
         self.agent_stop_event = threading.Event()
         self.agent_thread: threading.Thread | None = None
+        self.oracle_stop_event = threading.Event()
+        self.oracle_thread: threading.Thread | None = None
         self.server_running = False
 
         self.container = tk.Frame(self.root, bg=BG_BODY)
@@ -674,6 +688,7 @@ class InsightUtilLauncherApp:
                                 webbrowser.open(self.local_url)
                             if self.var_run_local_agent.get():
                                 self._start_local_agent()
+                            self._start_oracle_heartbeat()
                             return
                 except Exception:
                     time.sleep(0.5)
@@ -683,11 +698,111 @@ class InsightUtilLauncherApp:
 
     def stop_server(self):
         self._stop_local_agent()
+        self.oracle_stop_event.set()
         if self.uvicorn_server is not None:
             self.uvicorn_server.should_exit = True
             self.uvicorn_server = None
         self.server_running = False
         self._log_panel("Servidor encerrado.")
+
+    def _start_oracle_heartbeat(self):
+        """
+        Envia heartbeat leve (opcional) para a instância central Oráculo quando
+        CENTRAL_ORACLE_URL estiver definido (via default_config.json ou .env).
+        Interrompe silenciosamente se o Oráculo retornar 404 (modo Oráculo desativado).
+        """
+        defaults = _read_default_config()
+        central_url = (
+            self.env_data.get("CENTRAL_ORACLE_URL")
+            or defaults.get("central_oracle_url")
+            or defaults.get("server_url")
+            or ""
+        ).strip().rstrip("/")
+        if not central_url or not central_url.startswith(("http://", "https://")):
+            return
+        if self.oracle_thread and self.oracle_thread.is_alive():
+            return
+
+        instance_id = self.env_data.get("INSTANCE_ID", "").strip()
+        if not instance_id:
+            instance_id = f"{socket.gethostname().lower()}-{secrets.token_hex(4)}"
+            self.env_data["INSTANCE_ID"] = instance_id
+            try:
+                _write_env_dict(self.env_path, self.env_data)
+            except Exception:
+                pass
+
+        self.oracle_stop_event.clear()
+        endpoint = f"{central_url}/api/v1/oraculo/registrar-instancia"
+
+        def _heartbeat_loop():
+            while not self.oracle_stop_event.is_set() and self.server_running:
+                try:
+                    total_hosts = 0
+                    hosts_online = 0
+                    resp_nome = None
+                    resp_email = None
+                    db_url = self.env_data.get("DATABASE_URL", "")
+                    if db_url:
+                        pg = _parse_pg_url(db_url)
+                        try:
+                            conn = psycopg2.connect(
+                                host=pg["host"],
+                                port=int(pg["port"]),
+                                dbname=pg["db"],
+                                user=pg["user"],
+                                password=pg["password"],
+                                connect_timeout=3,
+                            )
+                            with conn, conn.cursor() as cur:
+                                cur.execute("SELECT COUNT(*) FROM hosts")
+                                total_hosts = int(cur.fetchone()[0] or 0)
+                                cur.execute(
+                                    "SELECT COUNT(DISTINCT id_host) FROM metricas "
+                                    "WHERE data_coleta >= (now() - INTERVAL '60 seconds')"
+                                )
+                                hosts_online = int(cur.fetchone()[0] or 0)
+                                cur.execute(
+                                    "SELECT nome, email FROM usuarios "
+                                    "WHERE papel IN ('admin', 'oraculo') ORDER BY id_user ASC LIMIT 1"
+                                )
+                                urow = cur.fetchone()
+                                if urow:
+                                    resp_nome, resp_email = urow[0], urow[1]
+                            conn.close()
+                        except Exception:
+                            pass
+
+                    body = json.dumps({
+                        "instance_id": instance_id,
+                        "nome_instancia": f"Instância {socket.gethostname()}",
+                        "responsavel_nome": resp_nome,
+                        "responsavel_email": resp_email,
+                        "versao_app": "1.0.0",
+                        "total_hosts": total_hosts,
+                        "hosts_online": hosts_online,
+                        "origem_instalacao": "msi-setup-remoto",
+                    }).encode("utf-8")
+
+                    headers = {"Content-Type": "application/json"}
+                    oracle_key = (self.env_data.get("ORACLE_INGEST_KEY") or defaults.get("oracle_ingest_key") or "").strip()
+                    if oracle_key:
+                        headers["X-Oracle-Key"] = oracle_key
+
+                    req = urllib.request.Request(endpoint, data=body, headers=headers, method="POST")
+                    with urllib.request.urlopen(req, timeout=8):
+                        pass
+                except urllib.error.HTTPError as http_err:
+                    if http_err.code == 404:
+                        # Modo Oráculo foi desativado no servidor central — encerra silenciosamente
+                        return
+                except Exception:
+                    pass
+
+                self.oracle_stop_event.wait(60)
+
+        self.oracle_thread = threading.Thread(target=_heartbeat_loop, daemon=True)
+        self.oracle_thread.start()
 
     def _toggle_local_agent(self):
         if self.var_run_local_agent.get() and self.server_running:

@@ -1,6 +1,25 @@
-# Script para gerar os instaladores Windows MSI do InsightUtil:
-#   1) installers\output\InsightUtil-Agente.msi
-#   2) installers\output\InsightUtil-Setup.msi
+# Script para gerar e exportar os instaladores Windows MSI do InsightUtil:
+#   1) InsightUtil-Agente.msi  (Agente de telemetria em tempo real)
+#   2) InsightUtil-Setup.msi   (Instancia completa: API + Painel + Assistente)
+#
+# Exemplos de uso:
+#   .\build-msi.ps1
+#   .\build-msi.ps1 -ServerUrl "https://insightutil.onrender.com"
+#   .\build-msi.ps1 -ServerUrl "https://insightutil.onrender.com" -SelectFolder
+#   .\build-msi.ps1 -OutputDir "D:\Compartilhado\InsightUtil" -OpenFolder
+#   .\build-msi.ps1 -SkipBuild -InstallSetup
+
+param(
+    [string]$OutputDir = "",
+    [switch]$SelectFolder,
+    [string]$ServerUrl = "",
+    [string]$BootstrapKey = "",
+    [string]$OracleIngestKey = "",
+    [switch]$SkipBuild,
+    [switch]$InstallSetup,
+    [switch]$InstallAgent,
+    [switch]$OpenFolder
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -16,60 +35,215 @@ function U([string]$s) {
     })
 }
 
+function Select-DestinationFolder([string]$initialPath) {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+        $dialog.Description = U "Selecione a pasta de destino para salvar os instaladores MSI do InsightUtil"
+        $dialog.ShowNewFolderButton = $true
+        if ($initialPath -and (Test-Path $initialPath)) {
+            $dialog.SelectedPath = $initialPath
+        }
+        $res = $dialog.ShowDialog()
+        if ($res -eq [System.Windows.Forms.DialogResult]::OK -and $dialog.SelectedPath) {
+            return $dialog.SelectedPath
+        }
+    } catch {
+        Write-Host (U "Aviso: n\u00e3o foi poss\u00edvel abrir o seletor gr\u00e1fico de pastas; usando pasta padr\u00e3o.") -ForegroundColor Yellow
+    }
+    return $initialPath
+}
+
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectRoot
 
+# Define pasta de destino fora do repositorio (Downloads\InsightUtil-MSIs por padrao)
+$defaultDownloads = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\InsightUtil-MSIs"
+if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+    $OutputDir = $defaultDownloads
+}
+if ($SelectFolder) {
+    $OutputDir = Select-DestinationFolder $OutputDir
+}
+
 Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host (U "  InsightUtil - Gera\u00e7\u00e3o de Instaladores MSI") -ForegroundColor Cyan
+Write-Host (U "  InsightUtil - Gera\u00e7\u00e3o e Exporta\u00e7\u00e3o de MSIs") -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Cyan
+Write-Host ""
+Write-Host ("  Pasta de destino: " + $OutputDir) -ForegroundColor Gray
+if (-not [string]::IsNullOrWhiteSpace($ServerUrl)) {
+    $ServerUrl = $ServerUrl.Trim().TrimEnd("/")
+    Write-Host ((U "  Servidor/Or\u00e1culo pr\u00e9-configurado: ") + $ServerUrl) -ForegroundColor Cyan
+}
 Write-Host ""
 
 $pythonExe = Join-Path $projectRoot "venv\Scripts\python.exe"
 if (-not (Test-Path $pythonExe)) {
-    Write-Host (U "Erro: ambiente virtual 'venv' n\u00e3o encontrado.") -ForegroundColor Red
+    $pythonExe = Join-Path $projectRoot ".venv\Scripts\python.exe"
+}
+
+$repoOutputDir = Join-Path $projectRoot "installers\output"
+$defaultConfigPath = Join-Path $projectRoot "packaging\default_config.json"
+
+if (-not $SkipBuild) {
+    if (-not (Test-Path $pythonExe)) {
+        Write-Host (U "Erro: ambiente virtual 'venv' ou '.venv' n\u00e3o encontrado.") -ForegroundColor Red
+        exit 1
+    }
+
+    # Gera packaging\default_config.json temporario se -ServerUrl ou -BootstrapKey foi informado
+    $createdDefaultConfig = $false
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($ServerUrl) -or -not [string]::IsNullOrWhiteSpace($BootstrapKey)) {
+            $cfgObj = @{
+                server_url = $ServerUrl
+                central_oracle_url = $ServerUrl
+                bootstrap_key = $BootstrapKey.Trim()
+                oracle_ingest_key = $OracleIngestKey.Trim()
+            }
+            $cfgJson = $cfgObj | ConvertTo-Json -Depth 3
+            [System.IO.File]::WriteAllText($defaultConfigPath, $cfgJson, (New-Object System.Text.UTF8Encoding($false)))
+            $createdDefaultConfig = $true
+            Write-Host (U "[0/5] Configura\u00e7\u00e3o embutida (default_config.json) preparada para os MSIs.") -ForegroundColor Yellow
+        }
+
+        # 1. Build do frontend Vue (dist/)
+        Write-Host (U "[1/5] Compilando frontend Vue (npm run build)...") -ForegroundColor Yellow
+        npm run build
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host (U "Erro ao compilar o frontend.") -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
+
+        # 2. Gerar icone Windows (.ico)
+        Write-Host (U "[2/5] Gerando \u00edcone Windows (.ico)...") -ForegroundColor Yellow
+        & $pythonExe "packaging\generate_icon.py"
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host (U "Erro ao gerar o \u00edcone.") -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
+
+        # 3. Gerar InsightUtil-Agente.msi
+        Write-Host (U "[3/5] Gerando InsightUtil-Agente.msi...") -ForegroundColor Yellow
+        & $pythonExe "packaging\setup_agent_msi.py" bdist_msi
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host (U "Erro ao gerar InsightUtil-Agente.msi.") -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
+
+        # 4. Gerar InsightUtil-Setup.msi (embute dist/, alembic/, InsightUtil-Agente.msi e default_config.json)
+        Write-Host (U "[4/5] Gerando InsightUtil-Setup.msi...") -ForegroundColor Yellow
+        & $pythonExe "packaging\setup_server_msi.py" bdist_msi
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host (U "Erro ao gerar InsightUtil-Setup.msi.") -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
+    } finally {
+        if ($createdDefaultConfig -and (Test-Path $defaultConfigPath)) {
+            Remove-Item -Path $defaultConfigPath -Force -ErrorAction SilentlyContinue
+        }
+        # Limpa pastas temporarias *.egg-info geradas pelo setuptools/cx_Freeze na raiz
+        Get-ChildItem -Path $projectRoot -Directory -Filter "*.egg-info" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    }
+} else {
+    Write-Host (U "[SkipBuild] Pulando compila\u00e7\u00e3o e exportando MSIs existentes...") -ForegroundColor Yellow
+}
+
+# 5. Exportar MSIs, SHA256SUMS.txt e LEIA-ME-INSTALACAO.txt para a pasta escolhida (Downloads)
+Write-Host (U "[5/5] Exportando pacote compartilh\u00e1vel para a pasta de destino...") -ForegroundColor Yellow
+
+$msiFiles = @(Get-ChildItem -Path $repoOutputDir -Filter "*.msi" -ErrorAction SilentlyContinue)
+if ($msiFiles.Count -eq 0) {
+    Write-Host (U "Erro: nenhum arquivo .msi encontrado em installers\output.") -ForegroundColor Red
     exit 1
 }
 
-# 1. Build do frontend Vue (dist/)
-Write-Host (U "[1/4] Compilando frontend Vue (npm run build)...") -ForegroundColor Yellow
-npm run build
-if ($LASTEXITCODE -ne 0) {
-    Write-Host (U "Erro ao compilar o frontend.") -ForegroundColor Red
-    exit $LASTEXITCODE
+if (-not (Test-Path $OutputDir)) {
+    New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 }
 
-# 2. Gerar icone Windows (.ico)
-Write-Host (U "[2/4] Gerando \u00edcone Windows (.ico)...") -ForegroundColor Yellow
-& $pythonExe "packaging\generate_icon.py"
-if ($LASTEXITCODE -ne 0) {
-    Write-Host (U "Erro ao gerar o \u00edcone.") -ForegroundColor Red
-    exit $LASTEXITCODE
+$hashLines = @()
+$hashLines += "# InsightUtil - Hashes SHA-256 dos Instaladores Windows (.msi)"
+$hashLines += ("# Gerado em: " + (Get-Date -Format "yyyy-MM-dd HH:mm:ss"))
+if (-not [string]::IsNullOrWhiteSpace($ServerUrl)) {
+    $hashLines += ("# Servidor/Oraculo pre-configurado: " + $ServerUrl)
+}
+$hashLines += ""
+
+foreach ($f in $msiFiles) {
+    $destPath = Join-Path $OutputDir $f.Name
+    Copy-Item -Path $f.FullName -Destination $destPath -Force
+    $sha = (Get-FileHash -Path $destPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $mb = [Math]::Round($f.Length / 1MB, 2)
+    $hashLines += ($sha + "  " + $f.Name + "  (" + $mb + " MB)")
 }
 
-# 3. Gerar InsightUtil-Agente.msi
-Write-Host (U "[3/4] Gerando InsightUtil-Agente.msi...") -ForegroundColor Yellow
-& $pythonExe "packaging\setup_agent_msi.py" bdist_msi
-if ($LASTEXITCODE -ne 0) {
-    Write-Host (U "Erro ao gerar InsightUtil-Agente.msi.") -ForegroundColor Red
-    exit $LASTEXITCODE
-}
+$shaFile = Join-Path $OutputDir "SHA256SUMS.txt"
+[System.IO.File]::WriteAllLines($shaFile, $hashLines, (New-Object System.Text.UTF8Encoding($false)))
 
-# 4. Gerar InsightUtil-Setup.msi (embute dist/, alembic/ e InsightUtil-Agente.msi)
-Write-Host (U "[4/4] Gerando InsightUtil-Setup.msi...") -ForegroundColor Yellow
-& $pythonExe "packaging\setup_server_msi.py" bdist_msi
-if ($LASTEXITCODE -ne 0) {
-    Write-Host (U "Erro ao gerar InsightUtil-Setup.msi.") -ForegroundColor Red
-    exit $LASTEXITCODE
-}
-
-# Limpa pastas temporarias *.egg-info geradas pelo setuptools/cx_Freeze na raiz
-Get-ChildItem -Path $projectRoot -Directory -Filter "*.egg-info" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+$urlGuia = if (-not [string]::IsNullOrWhiteSpace($ServerUrl)) { $ServerUrl } else { "https://SUA-INSTANCIA.onrender.com" }
+$readmeLines = @(
+    "============================================================",
+    "  InsightUtil - Pacote de Instaladores Windows (.msi)",
+    "============================================================",
+    "",
+    "Este pacote pode ser compartilhado diretamente com outros usuarios.",
+    "",
+    "1) InsightUtil-Agente.msi (Conectar computadores para monitoramento)",
+    "   - Execute com duplo clique no computador que deseja monitorar.",
+    "   - Ao concluir, o configurador do Agente abrira automaticamente.",
+    "   - Informe a URL da instancia: " + $urlGuia,
+    "   - Cole a Chave de Vinculo (Enrollment Key) obtida no painel web",
+    "     em Configuracoes -> Instaladores MSI (ou sua conta criada na nuvem).",
+    "   - Clique em 'Salvar e Conectar'. O host aparecera em tempo real.",
+    "",
+    "2) InsightUtil-Setup.msi (Instalar uma instancia local completa)",
+    "   - Execute com duplo clique na maquina que hospedara a instancia.",
+    "   - No primeiro uso, preencha PostgreSQL + nome/e-mail/senha do Admin.",
+    "   - O assistente aplica as migrations e abre o painel automaticamente.",
+    "",
+    "3) Integridade dos arquivos (SHA-256)",
+    "   - Consulte o arquivo SHA256SUMS.txt nesta pasta para validar os hashes",
+    "     com o comando: Get-FileHash .\InsightUtil-Agente.msi -Algorithm SHA256",
+    ""
+)
+$readmeFile = Join-Path $OutputDir "LEIA-ME-INSTALACAO.txt"
+[System.IO.File]::WriteAllLines($readmeFile, $readmeLines, (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host ""
 Write-Host "==============================================" -ForegroundColor Green
-Write-Host (U "  Instaladores MSI gerados com sucesso!") -ForegroundColor Green
+Write-Host (U "  Instaladores MSI prontos para uso e compartilhamento!") -ForegroundColor Green
 Write-Host "==============================================" -ForegroundColor Green
-Get-ChildItem -Path (Join-Path $projectRoot "installers\output") -Filter "*.msi" | ForEach-Object {
+Write-Host ""
+Write-Host ((U "  Pasta no reposit\u00f3rio: ") + $repoOutputDir) -ForegroundColor Gray
+Write-Host ((U "  Pasta na m\u00e1quina (compartilh\u00e1vel): ") + $OutputDir) -ForegroundColor Cyan
+Write-Host ""
+Get-ChildItem -Path $OutputDir -Filter "*.msi" | ForEach-Object {
     $mb = [Math]::Round($_.Length / 1MB, 2)
-    Write-Host ("  - " + $_.FullName + " (" + $mb + " MB)") -ForegroundColor Cyan
+    $sha = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host ("  - " + $_.FullName + " (" + $mb + " MB)") -ForegroundColor White
+    Write-Host ("    SHA-256: " + $sha) -ForegroundColor DarkGray
+}
+Write-Host ("  - " + $shaFile) -ForegroundColor Gray
+Write-Host ("  - " + $readmeFile) -ForegroundColor Gray
+Write-Host ""
+
+if ($OpenFolder) {
+    Start-Process explorer.exe -ArgumentList ('"' + $OutputDir + '"')
+}
+
+if ($InstallSetup) {
+    $setupMsi = Join-Path $OutputDir "InsightUtil-Setup.msi"
+    if (Test-Path $setupMsi) {
+        Write-Host (U "Iniciando instala\u00e7\u00e3o local de InsightUtil-Setup.msi...") -ForegroundColor Yellow
+        Start-Process msiexec.exe -ArgumentList ('/i "' + $setupMsi + '"')
+    }
+}
+
+if ($InstallAgent) {
+    $agentMsi = Join-Path $OutputDir "InsightUtil-Agente.msi"
+    if (Test-Path $agentMsi) {
+        Write-Host (U "Iniciando instala\u00e7\u00e3o local de InsightUtil-Agente.msi...") -ForegroundColor Yellow
+        Start-Process msiexec.exe -ArgumentList ('/i "' + $agentMsi + '"')
+    }
 }

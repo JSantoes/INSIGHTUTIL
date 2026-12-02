@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import desc, select, func, cast, literal
+from sqlalchemy import desc, select, func, cast, literal, text
 from sqlalchemy.types import Interval
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,17 +64,24 @@ async def get_ultimas_metricas_todos_hosts(db: AsyncSession):
 
 
 async def get_metricas_por_setor(db: AsyncSession, id_setor: int, desde: datetime, bucket: str = "5 minutes"):
+    # Usa date_bin nativo do PostgreSQL 14+ (compativel tanto com PostgreSQL padrao
+    # do Render quanto com TimescaleDB, sem depender da extensao time_bucket).
+    bucket_expr = func.date_bin(
+        cast(literal(bucket), Interval),
+        Metrica.data_coleta,
+        text("TIMESTAMP '2000-01-01 00:00:00'"),
+    ).label("bucket")
     query = (
         select(
-            func.time_bucket(cast(literal(bucket), Interval), Metrica.data_coleta).label("bucket"),
+            bucket_expr,
             Metrica.tipo_metrica,
             func.avg(Metrica.valor).label("media"),
             func.max(Metrica.valor).label("maximo")
         )
         .join(Host, Host.id_host == Metrica.id_host)
         .where(Host.id_setor == id_setor, Metrica.data_coleta >= desde)
-        .group_by("bucket", Metrica.tipo_metrica)
-        .order_by("bucket")
+        .group_by(bucket_expr, Metrica.tipo_metrica)
+        .order_by(bucket_expr)
     )
     resultado = await db.execute(query)
     return resultado.all()

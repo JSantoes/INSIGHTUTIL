@@ -6,9 +6,12 @@ Defina ENABLE_ORACLE_MODE=false no .env (ou remova este router) para desativar
 completamente a visão global entre organizações e garantir privacidade estrita.
 """
 
+import os
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,11 +23,25 @@ from app.crud import hosts as crud_hosts
 from app.crud import metricas as crud_metricas
 from app.crud import organizacoes as crud_orgs
 from app.models.enums import AlertaStatusEnum
-from app.models.models import Alerta, Host, Setor, Usuario
+from app.models.models import Alerta, Host, Organizacao, Setor, Usuario
 from app.services.database import get_db
 from app.services.websocket_manager import manager
 
 router = APIRouter(prefix="/api/v1/oraculo", tags=["Oráculo (Gestor Global)"])
+
+# Snapshot leve em memória de telemetria reportada por instâncias MSI standalone
+_REMOTE_INSTANCES: dict[str, dict] = {}
+
+
+class RemoteInstanceHeartbeat(BaseModel):
+    instance_id: str = Field(min_length=4, max_length=64)
+    nome_instancia: str = Field(default="Instância Windows MSI", min_length=2, max_length=120)
+    responsavel_nome: str | None = Field(default=None, max_length=100)
+    responsavel_email: str | None = Field(default=None, max_length=120)
+    versao_app: str = Field(default="1.0.0", max_length=30)
+    total_hosts: int = Field(default=0, ge=0, le=100000)
+    hosts_online: int = Field(default=0, ge=0, le=100000)
+    origem_instalacao: str = Field(default="msi-setup-remoto", max_length=60)
 
 
 async def require_oraculo(
@@ -147,6 +164,18 @@ async def listar_instancias_globais(
         warn_c = sum(1 for h in org_hosts if h["status"] == "warning")
         off_c = len(org_hosts) - on_c - warn_c
 
+        remoto = _REMOTE_INSTANCES.get(org.slug) or {}
+        diff_org = _segundos_desde(org.ultima_atividade, agora_utc, agora_local)
+        remota_online = bool(
+            (org.origem_instalacao or "").startswith("msi-setup")
+            and diff_org is not None
+            and diff_org < 180
+        )
+
+        total_hosts_org = len(org_hosts) if org_hosts else int(remoto.get("total_hosts", 0))
+        hosts_on_org = on_c if org_hosts else int(remoto.get("hosts_online", 0))
+        hosts_off_org = off_c if org_hosts else max(total_hosts_org - hosts_on_org, 0)
+
         instancias.append(
             {
                 "id_org": org.id_org,
@@ -158,17 +187,17 @@ async def listar_instancias_globais(
                 "criado_em": org.criado_em.isoformat() if org.criado_em else None,
                 "ultima_atividade": org.ultima_atividade.isoformat() if org.ultima_atividade else None,
                 "enrollment_key_prefix": org.enrollment_key_prefix,
-                "responsavel_nome": owner.nome if owner else "—",
-                "responsavel_email": owner.email if owner else "—",
-                "responsavel_papel": owner.papel if owner else "—",
+                "responsavel_nome": owner.nome if owner else (remoto.get("responsavel_nome") or "Instância Remota MSI"),
+                "responsavel_email": owner.email if owner else (remoto.get("responsavel_email") or remoto.get("ip_origem") or "—"),
+                "responsavel_papel": owner.papel if owner else "admin (msi)",
                 "total_usuarios": len(org_users),
                 "total_setores": setores_count.get(org.id_org, 0),
-                "total_hosts": len(org_hosts),
-                "hosts_online": on_c,
+                "total_hosts": total_hosts_org,
+                "hosts_online": hosts_on_org,
                 "hosts_warning": warn_c,
-                "hosts_offline": off_c,
+                "hosts_offline": hosts_off_org,
                 "alertas_ativos": alertas_count.get(org.id_org, 0),
-                "conectada": on_c > 0,
+                "conectada": on_c > 0 or remota_online,
                 "hosts": org_hosts[:25],
             }
         )
@@ -183,6 +212,11 @@ async def listar_instancias_globais(
         ip_origem=get_client_ip(request),
     )
 
+    orphan_hosts = hosts_por_org.get(None, [])
+    orphan_on = sum(1 for h in orphan_hosts if h["status"] == "online")
+    orphan_warn = sum(1 for h in orphan_hosts if h["status"] == "warning")
+    orphan_off = len(orphan_hosts) - orphan_on - orphan_warn
+
     return {
         "aviso_privacidade": (
             "Modo Oráculo (Pré-Lançamento): visibilidade global ativa via ENABLE_ORACLE_MODE=true. "
@@ -192,13 +226,85 @@ async def listar_instancias_globais(
             "total_instancias": len(instancias),
             "instancias_conectadas": sum(1 for i in instancias if i["conectada"]),
             "total_usuarios": len(users_rows),
-            "total_hosts": len(todos_hosts),
-            "hosts_online": global_online,
-            "hosts_warning": global_warning,
-            "hosts_offline": global_offline,
+            "total_hosts": sum(i["total_hosts"] for i in instancias) + len(orphan_hosts),
+            "hosts_online": sum(i["hosts_online"] for i in instancias) + orphan_on,
+            "hosts_warning": sum(i["hosts_warning"] for i in instancias) + orphan_warn,
+            "hosts_offline": sum(i["hosts_offline"] for i in instancias) + orphan_off,
             "alertas_ativos_global": sum(alertas_count.values()),
         },
         "instancias": instancias,
+    }
+
+
+@router.post("/registrar-instancia")
+async def registrar_heartbeat_instancia_remota(
+    payload: RemoteInstanceHeartbeat,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Recebe heartbeat opcional de instâncias instaladas via `InsightUtil-Setup.msi`
+    para que apareçam no Painel Oráculo durante a fase de pré-lançamento.
+    Desativado automaticamente (404) quando ENABLE_ORACLE_MODE=false.
+    """
+    if not is_oracle_mode_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Módulo Oráculo desativado nesta instância.",
+        )
+
+    ingest_key = os.getenv("ORACLE_INGEST_KEY", "").strip()
+    if ingest_key and request.headers.get("X-Oracle-Key", "").strip() != ingest_key:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Chave de registro Oráculo inválida.",
+        )
+
+    clean_id = re.sub(r"[^a-z0-9-]+", "-", payload.instance_id.strip().lower()).strip("-")[:60]
+    if not clean_id:
+        raise HTTPException(status_code=422, detail="instance_id inválido.")
+    slug = f"msi-{clean_id}"
+
+    stmt = select(Organizacao).where(Organizacao.slug == slug)
+    org = (await db.execute(stmt)).scalar_one_or_none()
+    agora = datetime.now()
+
+    if org is None:
+        _, key_hash, prefix = crud_orgs.gerar_enrollment_key()
+        org = Organizacao(
+            nome=payload.nome_instancia.strip()[:120],
+            slug=slug,
+            enrollment_key_hash=key_hash,
+            enrollment_key_prefix=prefix,
+            origem_instalacao=payload.origem_instalacao[:60] or "msi-setup-remoto",
+            versao_app=payload.versao_app[:30],
+            ativo=True,
+            ultima_atividade=agora,
+        )
+        db.add(org)
+        await db.flush()
+        await db.refresh(org)
+    else:
+        org.nome = payload.nome_instancia.strip()[:120]
+        org.versao_app = payload.versao_app[:30]
+        org.ultima_atividade = agora
+        db.add(org)
+        await db.flush()
+
+    _REMOTE_INSTANCES[slug] = {
+        "responsavel_nome": payload.responsavel_nome,
+        "responsavel_email": payload.responsavel_email,
+        "total_hosts": payload.total_hosts,
+        "hosts_online": payload.hosts_online,
+        "ip_origem": get_client_ip(request),
+        "ultimo_heartbeat": agora.isoformat(),
+    }
+
+    return {
+        "status": "registrada",
+        "id_org": org.id_org,
+        "slug": org.slug,
+        "ultima_atividade": agora.isoformat(),
     }
 
 
