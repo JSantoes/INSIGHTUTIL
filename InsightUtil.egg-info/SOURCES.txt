@@ -1,0 +1,5 @@
+README.md
+InsightUtil.egg-info/PKG-INFO
+InsightUtil.egg-info/SOURCES.txt
+InsightUtil.egg-info/dependency_links.txt
+InsightUtil.egg-info/top_level.txt

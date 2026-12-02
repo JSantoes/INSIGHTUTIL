@@ -44,16 +44,27 @@ from app.services.database import get_db
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
 ENV = os.getenv("ENV", "development")
+COOKIE_SECURE_ENV = os.getenv("COOKIE_SECURE", "").strip().lower()
 REFRESH_TOKEN_EXPIRE_HOURS = int(os.getenv("REFRESH_TOKEN_EXPIRE_HOURS", 8))
 
 
-def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
+def _is_cookie_secure(request: Request | None = None) -> bool:
+    if COOKIE_SECURE_ENV in ("true", "1", "yes"):
+        return True
+    if COOKIE_SECURE_ENV in ("false", "0", "no"):
+        return False
+    if request is not None:
+        return request.url.scheme == "https"
+    return False
+
+
+def _set_refresh_cookie(response: Response, refresh_token: str, request: Request | None = None) -> None:
     response.set_cookie(
         key="refresh_token",
         value=refresh_token,
         httponly=True,
         samesite="lax",
-        secure=(ENV == "production"),
+        secure=_is_cookie_secure(request),
         path="/auth/refresh",
         max_age=REFRESH_TOKEN_EXPIRE_HOURS * 3600,
     )
@@ -89,6 +100,7 @@ async def register(
 @router.post("/login")
 async def login(
     dados: UsuarioLogin,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ):
@@ -117,7 +129,7 @@ async def login(
     expira_em = (datetime.now(timezone.utc) + timedelta(hours=REFRESH_TOKEN_EXPIRE_HOURS)).replace(tzinfo=None)
 
     await criar_refresh_token(db, usuario.id_user, token_hash, expira_em)
-    _set_refresh_cookie(response, raw_refresh)
+    _set_refresh_cookie(response, raw_refresh, request)
 
     return {
         "access_token": access_token,
@@ -164,7 +176,7 @@ async def refresh(
     nova_expiracao = (datetime.now(timezone.utc) + timedelta(hours=REFRESH_TOKEN_EXPIRE_HOURS)).replace(tzinfo=None)
 
     await criar_refresh_token(db, usuario.id_user, novo_hash, nova_expiracao)
-    _set_refresh_cookie(response, novo_raw_refresh)
+    _set_refresh_cookie(response, novo_raw_refresh, request)
 
     access_token = create_access_token({
         "sub": str(usuario.id_user),
@@ -199,7 +211,7 @@ async def logout(
         value="",
         httponly=True,
         samesite="lax",
-        secure=(ENV == "production"),
+        secure=_is_cookie_secure(request),
         path="/auth/refresh",
         max_age=0,
     )

@@ -41,6 +41,16 @@
         <strong class="tab-title">Bloqueio de Domínios ({{ dominios.length }})</strong>
         <span class="tab-desc">Bloqueio global ou por setor sincronizado com agentes.</span>
       </button>
+
+      <button
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'instaladores' }]"
+        @click="abrirAbaInstaladores"
+      >
+        <span class="tab-code">// WINDOWS MSI</span>
+        <strong class="tab-title">Instaladores (.MSI)</strong>
+        <span class="tab-desc">Baixe o Agente para hosts ou o Setup de nova instância.</span>
+      </button>
     </div>
 
     <!-- ================================================================= -->
@@ -529,6 +539,115 @@
         </div>
       </div>
     </template>
+
+    <!-- ================================================================= -->
+    <!-- ABA 4: DOWNLOAD DE INSTALADORES WINDOWS (.MSI)                    -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'instaladores'">
+      <div class="settings-card card">
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// INSTALADORES WINDOWS (.MSI)</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarInstaladores">
+            Atualizar Status
+          </button>
+        </div>
+
+        <p class="section-description blocklist-intro">
+          Baixe o instalador do Agente para conectar novos computadores à sua instância em tempo real,
+          ou o instalador completo do InsightUtil para implantar uma nova instância em outro dispositivo.
+        </p>
+
+        <div v-if="downloadFeedback" :class="['feedback-box', downloadFeedbackType]" style="margin-bottom: 14px;">
+          {{ downloadFeedback }}
+        </div>
+
+        <!-- Dados de conexão desta instância -->
+        <div v-if="instaladoresInfo" class="cidr-preview-box" style="margin-bottom: 16px;">
+          <div class="cidr-preview-title">// DADOS PARA CONECTAR AGENTES NESTA INSTÂNCIA</div>
+          <div class="cidr-preview-grid">
+            <div>
+              <span class="cp-k">URL da Instância</span>
+              <strong class="cp-v accent">{{ instaladoresInfo.instancia_url }}</strong>
+              <div style="margin-top: 6px;">
+                <button type="button" class="btn btn-secondary btn-sm" @click="copiarTexto(instaladoresInfo.instancia_url, 'URL da instância')">
+                  Copiar URL
+                </button>
+              </div>
+            </div>
+            <div>
+              <span class="cp-k">Chave Bootstrap (AGENT_BOOTSTRAP_KEY)</span>
+              <strong class="cp-v">
+                {{ instaladoresInfo.bootstrap_key ? '••••••••••••••••••••' : (instaladoresInfo.bootstrap_configurado ? 'Restrita a administradores' : 'Não configurada') }}
+              </strong>
+              <div v-if="instaladoresInfo.bootstrap_key" style="margin-top: 6px;">
+                <button type="button" class="btn btn-secondary btn-sm" @click="copiarTexto(instaladoresInfo.bootstrap_key, 'Chave Bootstrap')">
+                  Copiar Chave
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cards de Download dos 2 MSIs -->
+        <div class="form-two-cols">
+          <div class="setor-item msi-card">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <strong class="setor-name">InsightUtil-Agente.msi</strong>
+                <span :class="['badge', instaladoresInfo?.instaladores?.agente?.disponivel ? 'online' : 'warning']">
+                  {{ instaladoresInfo?.instaladores?.agente?.disponivel ? 'Disponível' : 'Não gerado' }}
+                </span>
+              </div>
+              <span class="setor-desc">
+                Instale nos dispositivos Windows que deseja monitorar. Inclui configurador gráfico,
+                auto-inicialização com o Windows, telemetria em tempo real via WebSocket e bloqueio de domínios.
+              </span>
+              <span v-if="instaladoresInfo?.instaladores?.agente?.disponivel" class="cidr-range-meta">
+                Versão {{ instaladoresInfo.instaladores.agente.versao }} · {{ instaladoresInfo.instaladores.agente.tamanho_mb }} MB
+              </span>
+            </div>
+            <div class="form-actions" style="margin-top: 10px;">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="!instaladoresInfo?.instaladores?.agente?.disponivel || downloadingMsi === 'agente'"
+                @click="baixarMsi('agente')"
+              >
+                {{ downloadingMsi === 'agente' ? 'Baixando...' : 'Baixar InsightUtil-Agente.msi' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="setor-item msi-card">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <strong class="setor-name">InsightUtil-Setup.msi</strong>
+                <span :class="['badge', instaladoresInfo?.instaladores?.setup?.disponivel ? 'online' : 'warning']">
+                  {{ instaladoresInfo?.instaladores?.setup?.disponivel ? 'Disponível' : 'Não gerado' }}
+                </span>
+              </div>
+              <span class="setor-desc">
+                Instalação completa de uma nova instância InsightUtil (Servidor FastAPI + Painel Web +
+                Assistente de configuração PostgreSQL, migrations e super-admin + Agente local opcional).
+              </span>
+              <span v-if="instaladoresInfo?.instaladores?.setup?.disponivel" class="cidr-range-meta">
+                Versão {{ instaladoresInfo.instaladores.setup.versao }} · {{ instaladoresInfo.instaladores.setup.tamanho_mb }} MB
+              </span>
+            </div>
+            <div class="form-actions" style="margin-top: 10px;">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="!instaladoresInfo?.instaladores?.setup?.disponivel || downloadingMsi === 'setup'"
+                @click="baixarMsi('setup')"
+              >
+                {{ downloadingMsi === 'setup' ? 'Baixando...' : 'Baixar InsightUtil-Setup.msi' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -616,7 +735,11 @@ export default {
         dominio: '',
         id_setor: '',
         motivo: ''
-      }
+      },
+      instaladoresInfo: null,
+      downloadingMsi: '',
+      downloadFeedback: '',
+      downloadFeedbackType: 'success'
     };
   },
   computed: {
@@ -660,6 +783,7 @@ export default {
     this.carregarLimiaresBackend();
     this.carregarSetores();
     this.carregarDominios();
+    this.carregarInstaladores();
   },
   methods: {
     showSettingsFeedback(message, type = 'success') {
@@ -906,6 +1030,43 @@ export default {
       } catch (err) {
         this.dominioFeedback = `Erro: ${err.message}`;
         this.dominioFeedbackType = 'error';
+      }
+    },
+    // ====== Instaladores MSI ======
+    abrirAbaInstaladores() {
+      this.activeTab = 'instaladores';
+      this.carregarInstaladores();
+    },
+    async carregarInstaladores() {
+      try {
+        this.instaladoresInfo = await this.controller.getInstaladoresDisponiveis();
+      } catch (err) {
+        this.downloadFeedback = `Erro ao consultar instaladores: ${err.message}`;
+        this.downloadFeedbackType = 'error';
+      }
+    },
+    async baixarMsi(tipo) {
+      this.downloadingMsi = tipo;
+      this.downloadFeedback = '';
+      try {
+        const filename = await this.controller.baixarInstaladorMsi(tipo);
+        this.downloadFeedback = `Download de "${filename}" iniciado.`;
+        this.downloadFeedbackType = 'success';
+      } catch (err) {
+        this.downloadFeedback = `Falha no download: ${err.message}`;
+        this.downloadFeedbackType = 'error';
+      } finally {
+        this.downloadingMsi = '';
+      }
+    },
+    async copiarTexto(texto, rotulo) {
+      try {
+        await navigator.clipboard.writeText(texto);
+        this.downloadFeedback = `${rotulo} copiado(a) para a área de transferência.`;
+        this.downloadFeedbackType = 'success';
+      } catch (_) {
+        this.downloadFeedback = `Não foi possível copiar automaticamente. Valor: ${texto}`;
+        this.downloadFeedbackType = 'error';
       }
     }
   }
@@ -1358,5 +1519,11 @@ input:checked + .toggle-slider:before {
   display: flex;
   gap: var(--space-8);
   flex-wrap: wrap;
+}
+
+.msi-card {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
 }
 </style>

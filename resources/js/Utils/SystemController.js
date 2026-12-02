@@ -412,6 +412,35 @@ class SystemController {
   async getRelatorioSetores(params = {}) {
     return await this._get(`/api/v1/relatorios/setores${this._buildReportQuery(params)}`);
   }
+
+  // =============================================================
+  // DOWNLOADS DE INSTALADORES (.MSI)
+  // =============================================================
+
+  async getInstaladoresDisponiveis() {
+    return await this._get('/api/v1/downloads/disponiveis');
+  }
+
+  async baixarInstaladorMsi(tipo = 'agente') {
+    const endpoint = tipo === 'setup' ? '/api/v1/downloads/setup-msi' : '/api/v1/downloads/agente-msi';
+    const filename = tipo === 'setup' ? 'InsightUtil-Setup.msi' : 'InsightUtil-Agente.msi';
+    const url = `${this.getApiUrl()}${endpoint}`;
+    const resp = await auth.apiFetch(url);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+    return filename;
+  }
 }
 
 export default SystemController;

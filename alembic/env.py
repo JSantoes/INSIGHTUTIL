@@ -17,10 +17,14 @@ from dotenv import load_dotenv
 from alembic import context
 from sqlalchemy import engine_from_config, pool, text
 
-# Adiciona raiz do projeto ao path para importar os modelos
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Adiciona raiz do projeto ao path para importar os modelos (em modo dev)
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-# Carrega variáveis de ambiente do .env
+# Carrega variáveis de ambiente do .env (suporta dev e instância MSI congelada)
+from app.core.runtime_paths import load_app_env  # noqa: E402
+
+load_app_env()
 load_dotenv(encoding='utf-8')
 
 from app.models.models import Base  # noqa: E402

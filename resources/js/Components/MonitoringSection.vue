@@ -15,6 +15,16 @@
         </div>
 
         <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="downloadingAgent"
+          title="Baixar instalador Windows (.MSI) para conectar novos hosts nesta instância"
+          @click="baixarAgenteMsi"
+        >
+          {{ downloadingAgent ? 'Baixando MSI...' : 'Baixar Agente (.MSI)' }}
+        </button>
+
+        <button
           :class="['btn', autoRefresh ? 'btn-primary' : 'btn-secondary']"
           @click="toggleAutoRefresh"
         >
@@ -265,6 +275,7 @@ export default {
       hosts: [],
       selectedHostId: null,
       error: null,
+      downloadingAgent: false,
       setores: [],
       filtroSetor: ''
     };
@@ -352,6 +363,17 @@ export default {
     },
     selectHost(idHost) {
       this.selectedHostId = idHost;
+    },
+    async baixarAgenteMsi() {
+      this.downloadingAgent = true;
+      try {
+        const controller = new SystemController();
+        await controller.baixarInstaladorMsi('agente');
+      } catch (e) {
+        this.error = `Não foi possível baixar o instalador do agente: ${e.message}`;
+      } finally {
+        this.downloadingAgent = false;
+      }
     },
     toggleAutoRefresh() {
       this.autoRefresh = !this.autoRefresh;
