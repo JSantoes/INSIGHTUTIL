@@ -103,11 +103,6 @@
         </div>
 
         <div class="user-menu">
-          <div class="chip-group">
-            <span class="chip active user-chip" :title="userName">
-              {{ userInitials }}
-            </span>
-          </div>
           <button class="btn btn-primary logout-button" @click="handleLogout">
             Sair
           </button>
@@ -156,13 +151,6 @@ export default {
     badgeCount() {
       if (!this.notificationsEnabled) return 0;
       return Number(this.resumo.nao_lidos) || 0;
-    },
-    userInitials() {
-      const parts = (this.userName || 'U').trim().split(/\s+/);
-      if (parts.length >= 2) {
-        return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-      }
-      return (this.userName || 'U').slice(0, 2).toUpperCase();
     }
   },
   watch: {
@@ -556,10 +544,6 @@ export default {
   display: flex;
   align-items: center;
   gap: var(--space-10);
-}
-
-.user-chip {
-  cursor: default;
 }
 
 .logout-button {

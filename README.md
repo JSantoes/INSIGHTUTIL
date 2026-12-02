@@ -109,6 +109,8 @@ O projeto inclui um pipeline nativo de empacotamento Windows que gera dois insta
 ```
 O script compila o frontend (`npm run build`), gera o ícone `.ico`, constrói `InsightUtil-Agente.msi` e em seguida constrói `InsightUtil-Setup.msi` (embutindo o MSI do agente e os assets compilados).
 
+> Documentação completa sobre o funcionamento interno e passo a passo de instalação para o usuário final: **[`docs/GUIA_INSTALADORES_MSI.md`](docs/GUIA_INSTALADORES_MSI.md)**.
+
 ---
 
 ## 5. Cibersegurança (OWASP Top 10) e Conformidade LGPD
