@@ -441,6 +441,117 @@ class SystemController {
     URL.revokeObjectURL(objUrl);
     return filename;
   }
+
+  // =============================================================
+  // USUÁRIOS, EQUIPE & CHAVE DE TUTELA DA ORGANIZAÇÃO
+  // =============================================================
+
+  async getMinhaOrganizacao() {
+    return await this._get('/api/v1/usuarios/organizacao');
+  }
+
+  async rotacionarChaveOrganizacao() {
+    const url = `${this.getApiUrl()}/api/v1/usuarios/organizacao/rotacionar-chave`;
+    const resp = await auth.apiFetch(url, { method: 'POST' });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async getUsuarios() {
+    return await this._get('/api/v1/usuarios/');
+  }
+
+  async criarSubUsuario(dados) {
+    const url = `${this.getApiUrl()}/api/v1/usuarios/`;
+    const resp = await auth.apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      const msg = Array.isArray(err.detail) ? err.detail[0]?.msg : err.detail;
+      throw new Error(msg || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async atualizarSubUsuario(idUser, dados) {
+    const url = `${this.getApiUrl()}/api/v1/usuarios/${idUser}`;
+    const resp = await auth.apiFetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  // =============================================================
+  // LGPD & AUDITORIA
+  // =============================================================
+
+  async getPoliticaLgpd() {
+    const url = `${this.getApiUrl()}/api/v1/lgpd/politica`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  }
+
+  async registrarConsentimentoLgpd(aceito = true) {
+    const url = `${this.getApiUrl()}/api/v1/lgpd/consentimento`;
+    const resp = await auth.apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aceito, versao_termos: '1.0' })
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  }
+
+  async exportarMeusDadosLgpd() {
+    return await this._get('/api/v1/lgpd/meus-dados');
+  }
+
+  async getAuditoriaLgpd(limit = 60) {
+    return await this._get(`/api/v1/lgpd/auditoria?limit=${limit}`);
+  }
+
+  async anonimizarMinhaContaLgpd() {
+    const url = `${this.getApiUrl()}/api/v1/lgpd/minha-conta`;
+    const resp = await auth.apiFetch(url, { method: 'DELETE' });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  // =============================================================
+  // MÓDULO ORÁCULO (PRÉ-LANÇAMENTO — REMOVÍVEL)
+  // =============================================================
+
+  async getOraculoStatus() {
+    try {
+      return await this._get('/api/v1/oraculo/status');
+    } catch (_) {
+      return { modulo_ativo: false, usuario_oraculo: false };
+    }
+  }
+
+  async getOraculoInstancias() {
+    return await this._get('/api/v1/oraculo/instancias');
+  }
+
+  async getOraculoAuditoria(limit = 100) {
+    return await this._get(`/api/v1/oraculo/auditoria?limit=${limit}`);
+  }
 }
 
 export default SystemController;

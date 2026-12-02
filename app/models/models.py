@@ -59,17 +59,48 @@ def _pg_enum(enum_class, name):
 # MODELOS
 # ===========================================================================
 
+class Organizacao(Base):
+    """Organização / Instância (isolamento multi-tenant e tutela de hosts)."""
+
+    __tablename__ = "organizacoes"
+
+    id_org                = Column(Integer, primary_key=True, autoincrement=True)
+    nome                  = Column(String(120), nullable=False)
+    slug                  = Column(String(120), nullable=False, unique=True)
+    enrollment_key_hash   = Column(String(64),  nullable=True, unique=True)
+    enrollment_key_prefix = Column(String(16),  nullable=True)
+    versao_app            = Column(String(30),  nullable=True, server_default=text("'1.0.0'"))
+    origem_instalacao     = Column(String(60),  nullable=True, server_default=text("'web'"))
+    ativo                 = Column(Boolean,     nullable=False, server_default=text("true"))
+    criado_em             = Column(DateTime,    nullable=False, server_default=text("now()"))
+    ultima_atividade      = Column(DateTime,    nullable=True)
+
+    usuarios            = relationship("Usuario", back_populates="organizacao")
+    setores             = relationship("Setor", back_populates="organizacao")
+    hosts               = relationship("Host", back_populates="organizacao")
+    dominios_bloqueados = relationship("DominioBloqueado", back_populates="organizacao")
+
+    def __repr__(self):
+        return f"<Organizacao id={self.id_org} slug={self.slug!r}>"
+
+
 class Usuario(Base):
     __tablename__ = "usuarios"
 
-    id_user    = Column(Integer, primary_key=True, autoincrement=True)
-    nome       = Column(String(100), nullable=False)
-    email      = Column(String(120), nullable=False, unique=True)
-    senha_hash = Column(String(255), nullable=False)
-    papel      = Column(String(30),  nullable=False)
-    ativo      = Column(Boolean,     nullable=False, server_default=text("true"))
-    criado_em  = Column(DateTime,    nullable=False, server_default=text("now()"))
+    id_user             = Column(Integer, primary_key=True, autoincrement=True)
+    id_org              = Column(Integer, ForeignKey("organizacoes.id_org", ondelete="SET NULL"), nullable=True)
+    nome                = Column(String(100), nullable=False)
+    email               = Column(String(120), nullable=False, unique=True)
+    senha_hash          = Column(String(255), nullable=False)
+    papel               = Column(String(30),  nullable=False)
+    ativo               = Column(Boolean,     nullable=False, server_default=text("true"))
+    criado_em           = Column(DateTime,    nullable=False, server_default=text("now()"))
+    consentimento_lgpd  = Column(Boolean,     nullable=False, server_default=text("false"))
+    consentimento_lgpd_em = Column(DateTime,  nullable=True)
+    versao_termos       = Column(String(20),  nullable=True)
+    anonimizado_em      = Column(DateTime,    nullable=True)
 
+    organizacao       = relationship("Organizacao",    back_populates="usuarios")
     monitora          = relationship("Monitora",       back_populates="usuario",
                                      cascade="all, delete-orphan")
     alertas_usuarios  = relationship("AlertaUsuario",  back_populates="usuario",
@@ -78,20 +109,22 @@ class Usuario(Base):
                                      cascade="all, delete-orphan")
 
     def __repr__(self):
-        return f"<Usuario id={self.id_user} email={self.email!r}>"
+        return f"<Usuario id={self.id_user} email={self.email!r} papel={self.papel!r}>"
 
 
 class Setor(Base):
     __tablename__ = "setores"
 
     id_setor         = Column(Integer, primary_key=True, autoincrement=True)
-    nome             = Column(String(100), nullable=False, unique=True)
+    id_org           = Column(Integer, ForeignKey("organizacoes.id_org", ondelete="SET NULL"), nullable=True)
+    nome             = Column(String(100), nullable=False)
     descricao        = Column(String(255), nullable=True)
     cidr_block       = Column(String(43),  nullable=True)
     capacidade_hosts = Column(Integer,     nullable=True)
     ativo            = Column(Boolean, nullable=False, server_default=text("true"))
     criado_em        = Column(DateTime, nullable=False, server_default=text("now()"))
 
+    organizacao         = relationship("Organizacao", back_populates="setores")
     hosts               = relationship("Host", back_populates="setor")
     dominios_bloqueados = relationship("DominioBloqueado", back_populates="setor")
 
@@ -100,6 +133,8 @@ class Host(Base):
     __tablename__ = "hosts"
 
     id_host                = Column(Integer, primary_key=True, autoincrement=True)
+    id_org                 = Column(Integer, ForeignKey("organizacoes.id_org", ondelete="SET NULL"), nullable=True)
+    owner_user_id          = Column(Integer, ForeignKey("usuarios.id_user", ondelete="SET NULL"), nullable=True)
     id_setor               = Column(Integer, ForeignKey("setores.id_setor", ondelete="SET NULL"), nullable=True)
     nome                   = Column(String(100), nullable=False)
     ip                     = Column(INET,        nullable=False)
@@ -115,6 +150,7 @@ class Host(Base):
     ativo                  = Column(Boolean,     nullable=False,
                                     server_default=text("true"))
 
+    organizacao      = relationship("Organizacao",   back_populates="hosts")
     setor            = relationship("Setor",         back_populates="hosts")
     metricas         = relationship("Metrica",       back_populates="host",
                                     cascade="all, delete-orphan")
@@ -280,15 +316,35 @@ class DominioBloqueado(Base):
     __tablename__ = "dominios_bloqueados"
 
     id_dominio = Column(Integer, primary_key=True, autoincrement=True)
-    dominio    = Column(String(255), nullable=False, unique=True)
+    id_org     = Column(Integer, ForeignKey("organizacoes.id_org", ondelete="SET NULL"), nullable=True)
+    dominio    = Column(String(255), nullable=False)
     motivo     = Column(String(255), nullable=True)
     id_setor   = Column(Integer, ForeignKey("setores.id_setor", ondelete="SET NULL"), nullable=True)
     ativo      = Column(Boolean, nullable=False, server_default=text("true"))
     criado_em  = Column(DateTime, nullable=False, server_default=text("now()"))
     criado_por = Column(Integer, ForeignKey("usuarios.id_user", ondelete="SET NULL"), nullable=True)
 
-    setor = relationship("Setor", back_populates="dominios_bloqueados")
+    organizacao = relationship("Organizacao", back_populates="dominios_bloqueados")
+    setor       = relationship("Setor", back_populates="dominios_bloqueados")
 
     def __repr__(self):
         return f"<DominioBloqueado id={self.id_dominio} dominio={self.dominio!r} ativo={self.ativo}>"
+
+
+class AuditLog(Base):
+    """Trilha de auditoria de segurança e conformidade LGPD (OWASP A09 / Art. 37 LGPD)."""
+
+    __tablename__ = "logs_auditoria"
+
+    id_log    = Column(BigInteger, primary_key=True, autoincrement=True)
+    id_org    = Column(Integer, ForeignKey("organizacoes.id_org", ondelete="SET NULL"), nullable=True)
+    id_user   = Column(Integer, ForeignKey("usuarios.id_user", ondelete="SET NULL"), nullable=True)
+    acao      = Column(String(80),  nullable=False)
+    recurso   = Column(String(120), nullable=True)
+    detalhes  = Column(String(500), nullable=True)
+    ip_origem = Column(String(64),  nullable=True)
+    criado_em = Column(DateTime,    nullable=False, server_default=text("now()"))
+
+    def __repr__(self):
+        return f"<AuditLog id={self.id_log} acao={self.acao!r} user={self.id_user}>"
 

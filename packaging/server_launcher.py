@@ -151,8 +151,10 @@ def _ensure_super_admin(
     admin_nome: str,
     admin_email: str,
     admin_senha: str,
+    agent_bootstrap_key: str,
     log_fn,
 ) -> None:
+    import hashlib
     email_norm = admin_email.strip().lower()
     if not email_norm or not admin_senha:
         return
@@ -160,21 +162,48 @@ def _ensure_super_admin(
     try:
         conn.autocommit = True
         with conn.cursor() as cur:
+            # Garante organização própria da instância MSI com chave de tutela
+            cur.execute("SELECT id_org FROM organizacoes ORDER BY id_org ASC LIMIT 1")
+            org_row = cur.fetchone()
+            if org_row:
+                id_org = org_row[0]
+            else:
+                key_hash = hashlib.sha256(agent_bootstrap_key.encode("utf-8")).hexdigest() if agent_bootstrap_key else None
+                key_prefix = f"{agent_bootstrap_key[:10]}..." if agent_bootstrap_key else None
+                cur.execute(
+                    """
+                    INSERT INTO organizacoes (nome, slug, enrollment_key_hash, enrollment_key_prefix, origem_instalacao, ativo, ultima_atividade)
+                    VALUES (%s, %s, %s, %s, 'msi-setup', true, now())
+                    RETURNING id_org
+                    """,
+                    (f"Instância {admin_nome.strip() or 'InsightUtil'}", f"instancia-{secrets.token_hex(4)}", key_hash, key_prefix),
+                )
+                id_org = cur.fetchone()[0]
+
             cur.execute("SELECT id_user FROM usuarios WHERE lower(email) = %s LIMIT 1", (email_norm,))
             row = cur.fetchone()
             pwd_hash = bcrypt.hashpw(admin_senha.encode("utf-8")[:72], bcrypt.gensalt()).decode("utf-8")
             if row:
                 cur.execute(
-                    "UPDATE usuarios SET nome = %s, senha_hash = %s, papel = 'admin', ativo = true WHERE id_user = %s",
-                    (admin_nome.strip() or "Administrador", pwd_hash, row[0]),
+                    """
+                    UPDATE usuarios
+                    SET nome = %s, senha_hash = %s, papel = 'admin', id_org = COALESCE(id_org, %s),
+                        ativo = true, consentimento_lgpd = true, consentimento_lgpd_em = COALESCE(consentimento_lgpd_em, now()),
+                        versao_termos = '1.0'
+                    WHERE id_user = %s
+                    """,
+                    (admin_nome.strip() or "Administrador", pwd_hash, id_org, row[0]),
                 )
-                log_fn(f"Super-Admin '{email_norm}' atualizado e ativado.")
+                log_fn(f"Conta Admin '{email_norm}' atualizada e vinculada à organização #{id_org}.")
             else:
                 cur.execute(
-                    "INSERT INTO usuarios (nome, email, senha_hash, papel, ativo) VALUES (%s, %s, %s, 'admin', true)",
-                    (admin_nome.strip() or "Administrador", email_norm, pwd_hash),
+                    """
+                    INSERT INTO usuarios (id_org, nome, email, senha_hash, papel, ativo, consentimento_lgpd, consentimento_lgpd_em, versao_termos)
+                    VALUES (%s, %s, %s, %s, 'admin', true, true, now(), '1.0')
+                    """,
+                    (id_org, admin_nome.strip() or "Administrador", email_norm, pwd_hash),
                 )
-                log_fn(f"Super-Admin '{email_norm}' criado com sucesso.")
+                log_fn(f"Conta Admin '{email_norm}' criada sob tutela da organização #{id_org}.")
     finally:
         conn.close()
 
@@ -459,6 +488,7 @@ class InsightUtilLauncherApp:
                         self.var_admin_nome.get(),
                         self.var_admin_email.get(),
                         admin_senha,
+                        env_values["AGENT_BOOTSTRAP_KEY"],
                         self._log_wizard,
                     )
 

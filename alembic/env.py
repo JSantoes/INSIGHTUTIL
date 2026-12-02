@@ -31,14 +31,17 @@ from app.models.models import Base  # noqa: E402
 
 config = context.config
 
-# Permite sobrescrever a URL pelo ambiente (dev/homolog/prod)
+# Permite sobrescrever a URL pelo ambiente (dev/homolog/prod/Render)
 db_url = os.getenv("DATABASE_URL", "").strip().strip('"\'')
 if db_url:
-    # Converte asyncpg:// para psycopg2:// (Alembic precisa de síncrono)
-    if "asyncpg" in db_url:
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql+psycopg2://" + db_url[len("postgres://"):]
+    elif db_url.startswith("postgresql://") and "+psycopg2" not in db_url and "+asyncpg" not in db_url:
+        db_url = "postgresql+psycopg2://" + db_url[len("postgresql://"):]
+    elif "asyncpg" in db_url:
         db_url = db_url.replace("asyncpg", "psycopg2")
     config.set_main_option("sqlalchemy.url", db_url)
-    print(f"[Alembic] DATABASE_URL configurada: {db_url[:50]}...")  # Debug
+    print(f"[Alembic] DATABASE_URL configurada (host ocultado por segurança).")
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -85,9 +88,13 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        # Garante que TimescaleDB existe antes de qualquer migração
-        connection.execute(text("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE"))
-        connection.commit()
+        # Tenta habilitar TimescaleDB (em provedores sem a extensão, continua com PostgreSQL padrão)
+        try:
+            connection.execute(text("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE"))
+            connection.commit()
+        except Exception as exc:
+            connection.rollback()
+            print(f"[Alembic] Aviso: extensão TimescaleDB indisponível ({exc}). Seguindo com PostgreSQL padrão.")
 
         context.configure(
             connection=connection,

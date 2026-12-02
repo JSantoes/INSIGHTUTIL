@@ -1,17 +1,20 @@
+from datetime import datetime
+from typing import Literal
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas, tasks
 from app.core.dependencies import get_current_user, require_agent_key
+from app.core.tenant import assert_same_org, is_oracle
+from app.crud import hosts as crud_hosts
 from app.crud import metricas as crud_metricas
+from app.crud import setores as crud_setores
 from app.models.models import AgentKey, Usuario
 from app.services.database import get_db
 
 router = APIRouter(prefix="/api/v1/metricas", tags=["Métricas"])
 
-
-from datetime import datetime
-from typing import Literal
 
 @router.post("/")
 async def registrar_metrica(
@@ -19,8 +22,12 @@ async def registrar_metrica(
     background_tasks: BackgroundTasks,
     agent_key: AgentKey = Depends(require_agent_key),
 ):
+    # OWASP A01: impede que um agente envie métricas em nome de outro host
+    if agent_key.id_host != metrica.id_host:
+        raise HTTPException(status_code=403, detail="X-Agent-Key não autorizada para este host")
     background_tasks.add_task(tasks.salvar_metrica_db, metrica)
     return {"status": "sucesso", "mensagem": "Métrica enfileirada para gravação segura."}
+
 
 @router.get("/setor/{id_setor}", response_model=list[schemas.MetricaSetorBucket])
 async def listar_metricas_por_setor(
@@ -30,11 +37,10 @@ async def listar_metricas_por_setor(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    from app.crud.setores import get_setor_by_id
-    setor = await get_setor_by_id(db, id_setor)
+    setor = await crud_setores.get_setor_by_id(db, id_setor)
     if not setor:
         raise HTTPException(status_code=404, detail="Setor não encontrado")
-    
+    assert_same_org(current_user, setor.id_org, "Setor")
     return await crud_metricas.get_metricas_por_setor(db, id_setor, desde, bucket)
 
 
@@ -45,6 +51,11 @@ async def listar_metricas(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    if not is_oracle(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail="Consulte métricas filtradas por host (/host/{id}) ou setor (/setor/{id}).",
+        )
     return await crud_metricas.get_metricas(db, skip, limit)
 
 
@@ -56,7 +67,12 @@ async def listar_metricas_por_host(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    host = await crud_hosts.get_host_by_id(db, id_host)
+    if not host:
+        raise HTTPException(status_code=404, detail="Host não encontrado")
+    assert_same_org(current_user, host.id_org, "Host")
     return await crud_metricas.get_metricas_by_host(db, id_host, skip, limit)
+
 
 @router.get("/ultimas/{id_host}")
 async def ultimas_metricas_por_host(
@@ -64,8 +80,12 @@ async def ultimas_metricas_por_host(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    metricas = await crud_metricas.get_ultimas_por_host(db, id_host)
+    host = await crud_hosts.get_host_by_id(db, id_host)
+    if not host:
+        raise HTTPException(status_code=404, detail="Host não encontrado")
+    assert_same_org(current_user, host.id_org, "Host")
 
+    metricas = await crud_metricas.get_ultimas_por_host(db, id_host)
     if not metricas:
         raise HTTPException(status_code=404, detail=f"Sem métricas para o host {id_host}")
 

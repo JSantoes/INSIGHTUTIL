@@ -1,24 +1,39 @@
 """
-InsightUtil — Aplicação principal
-
-Inicializa o FastAPI, configura middlewares, registra os routers e, quando o
-build compilado do frontend (dist/) está presente, serve a SPA diretamente.
+InsightUtil — Aplicação principal (OWASP Hardened + Multi-Tenant + SPA Standalone + Render Ready)
 """
 
 import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.runtime_paths import get_dist_dir, load_app_env
+from app.core.security_middleware import (
+    RateLimitMiddleware,
+    RequestSizeLimitMiddleware,
+    SecurityHeadersMiddleware,
+)
 
 load_app_env()
 
-from app.routers import alertas, dominios, downloads, hosts, metricas, relatorios, setores, websocket
+from app.routers import (
+    alertas,
+    dominios,
+    downloads,
+    hosts,
+    lgpd,
+    metricas,
+    oraculo,
+    relatorios,
+    setores,
+    usuarios,
+    websocket,
+)
 from app.services.Auth.auth_router import router as auth_router
 from app.services.database import check_db_connection, engine
 
@@ -34,10 +49,16 @@ else:
 
 ALLOWED_ORIGINS = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
+# Suporte automático à URL pública do Render (RENDER_EXTERNAL_URL)
+_render_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+if _render_url and _render_url not in ALLOWED_ORIGINS:
+    ALLOWED_ORIGINS.append(_render_url)
+
+
 # ── Lifespan ───────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Iniciando InsightUtil API...")
+    logger.info("Iniciando InsightUtil API (env=%s)...", _ENV)
     if not await check_db_connection():
         raise RuntimeError("Startup abortado: banco de dados inacessível.")
     logger.info("Conexão com o PostgreSQL estabelecida.")
@@ -45,16 +66,22 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
     logger.info("Conexões com o banco encerradas.")
 
+
 # ── Aplicação ──────────────────────────────────────────────────────────────
 app = FastAPI(
     title="InsightUtil API",
-    description="API para monitoramento de sistema em tempo real",
+    description="Plataforma multi-tenant de monitoramento de rede e telemetria em tempo real",
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs" if _ENV != "production" else None,
     redoc_url="/redoc" if _ENV != "production" else None,
 )
 
+# ── Middlewares (OWASP + Escalabilidade) ──────────────────────────────────
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestSizeLimitMiddleware)
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -62,6 +89,16 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Agent-Key", "X-Admin-Bootstrap-Key"],
 )
+
+
+# OWASP A05: Nunca vazar stack traces ou detalhes internos em respostas 500
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger.exception("Erro interno não tratado em %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Erro interno no servidor. Tente novamente ou contate o administrador."},
+    )
 
 
 @app.get("/api/v1/health", tags=["Sistema"])
@@ -78,9 +115,12 @@ app.include_router(alertas.router)
 app.include_router(dominios.router)
 app.include_router(downloads.router)
 app.include_router(relatorios.router)
+app.include_router(usuarios.router)
+app.include_router(lgpd.router)
+app.include_router(oraculo.router)
 app.include_router(websocket.router)
 
-# ── Frontend compilado (SPA) para instância standalone/MSI ─────────────────
+# ── Frontend compilado (SPA) para instância standalone/MSI e Render ────────
 _DIST_DIR = get_dist_dir()
 _INDEX_HTML = _DIST_DIR / "index.html"
 _RESERVED_PREFIXES = ("api/", "auth/", "ws/", "docs", "redoc", "openapi.json")

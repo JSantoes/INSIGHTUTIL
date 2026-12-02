@@ -42,6 +42,7 @@
 
 <script>
 import auth from '../Utils/auth';
+import SystemController from '../Utils/SystemController';
 import { getSettings, onSettingsChanged } from '../Utils/settingsStore';
 
 export default {
@@ -56,10 +57,11 @@ export default {
     const cfg = getSettings();
     return {
       userPapel: auth.getUserPapel() || 'operador',
+      oracleEnabled: false,
       autoUpdate: cfg.autoUpdate,
       refreshInterval: cfg.refreshInterval,
       unsubscribeSettings: null,
-      menuItems: [
+      baseMenuItems: [
         {
           id: 'monitoring',
           label: 'Monitoramento',
@@ -89,16 +91,32 @@ export default {
     }
   },
   computed: {
+    menuItems() {
+      const items = [...this.baseMenuItems];
+      if (this.oracleEnabled) {
+        items.push({
+          id: 'oracle',
+          label: 'Oráculo (Global)',
+          icon: 'M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6z'
+        });
+      }
+      return items;
+    },
     pollingLabel() {
       if (!this.autoUpdate) return 'Manual';
       return `${(Number(this.refreshInterval || 4000) / 1000).toFixed(1)}s`;
     }
   },
-  mounted() {
+  async mounted() {
     this.unsubscribeSettings = onSettingsChanged((cfg) => {
       this.autoUpdate = cfg.autoUpdate;
       this.refreshInterval = cfg.refreshInterval;
     });
+    if ((this.userPapel || '').toLowerCase() === 'oraculo') {
+      const ctrl = new SystemController();
+      const st = await ctrl.getOraculoStatus();
+      this.oracleEnabled = Boolean(st?.modulo_ativo && st?.usuario_oraculo);
+    }
   },
   beforeUnmount() {
     if (this.unsubscribeSettings) this.unsubscribeSettings();

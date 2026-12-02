@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.core.dependencies import get_current_user, require_papel
+from app.core.tenant import assert_same_org, resolve_org_scope
 from app.crud import setores as crud_setores
 from app.models.models import Setor, Usuario
 from app.services.database import get_db
@@ -68,13 +69,15 @@ async def calcular_cidr_preview(
 @router.get("/", response_model=List[schemas.SetorResponse])
 async def listar_setores(
     ativo: bool | None = None,
+    id_org: int | None = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    setores = await crud_setores.get_setores(db, ativo=ativo, skip=skip, limit=limit)
-    contagens = await crud_setores.contar_hosts_por_setor_mapa(db)
+    org_scope = resolve_org_scope(current_user, id_org)
+    setores = await crud_setores.get_setores(db, ativo=ativo, id_org=org_scope, skip=skip, limit=limit)
+    contagens = await crud_setores.contar_hosts_por_setor_mapa(db, id_org=org_scope)
     return [_serializar_setor(s, total_hosts=contagens.get(s.id_setor, 0)) for s in setores]
 
 
@@ -87,6 +90,7 @@ async def obter_setor(
     setor = await crud_setores.get_setor_by_id(db, id_setor)
     if not setor:
         raise HTTPException(status_code=404, detail="Setor não encontrado")
+    assert_same_org(current_user, setor.id_org, "Setor")
     total_hosts = await crud_setores.contar_hosts_ativos(db, id_setor)
     return _serializar_setor(setor, total_hosts=total_hosts)
 
@@ -97,9 +101,9 @@ async def criar_setor(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(require_papel("admin", "analista")),
 ):
-    existente = await crud_setores.get_setor_by_nome(db, dados.nome)
+    existente = await crud_setores.get_setor_by_nome(db, dados.nome, id_org=current_user.id_org)
     if existente:
-        raise HTTPException(status_code=409, detail="Nome de setor já existe")
+        raise HTTPException(status_code=409, detail="Nome de setor já existe nesta organização")
 
     try:
         cidr_resolvido, capacidade, _ = resolver_cidr_setor(
@@ -116,6 +120,7 @@ async def criar_setor(
         descricao=dados.descricao,
         cidr_block=cidr_resolvido,
         capacidade_hosts=capacidade,
+        id_org=current_user.id_org,
     )
 
     sincronizados = 0
@@ -136,9 +141,10 @@ async def atualizar_setor(
     setor = await crud_setores.get_setor_by_id(db, id_setor)
     if not setor:
         raise HTTPException(status_code=404, detail="Setor não encontrado")
+    assert_same_org(current_user, setor.id_org, "Setor")
 
     if dados.nome and dados.nome != setor.nome:
-        existente = await crud_setores.get_setor_by_nome(db, dados.nome)
+        existente = await crud_setores.get_setor_by_nome(db, dados.nome, id_org=setor.id_org)
         if existente:
             raise HTTPException(status_code=409, detail="Nome de setor já existe em outro setor")
 
@@ -194,6 +200,7 @@ async def sincronizar_hosts_setor(
     setor = await crud_setores.get_setor_by_id(db, id_setor)
     if not setor:
         raise HTTPException(status_code=404, detail="Setor não encontrado")
+    assert_same_org(current_user, setor.id_org, "Setor")
     if not setor.cidr_block:
         raise HTTPException(status_code=422, detail="Este setor não possui faixa CIDR configurada.")
 

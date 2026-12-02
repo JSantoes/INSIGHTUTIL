@@ -5,13 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.core.dependencies import (
+    BootstrapContext,
     get_current_user,
     require_bootstrap_key,
     require_bootstrap_or_agent_key,
     require_papel,
 )
+from app.core.tenant import assert_same_org, resolve_org_scope
 from app.crud import hosts as crud_hosts
 from app.crud import metricas as crud_metricas
+from app.crud import organizacoes as crud_orgs
 from app.crud import setores as crud_setores
 from app.models.models import AgentKey, Usuario
 from app.services.database import get_db
@@ -36,12 +39,14 @@ def _segundos_desde(
 async def listar_hosts(
     ativo: bool | None = Query(None),
     id_setor: int | None = Query(None),
+    id_org: int | None = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    return await crud_hosts.get_hosts(db, ativo, id_setor, skip, limit)
+    org_scope = resolve_org_scope(current_user, id_org)
+    return await crud_hosts.get_hosts(db, ativo, id_setor, id_org=org_scope, skip=skip, limit=limit)
 
 @router.patch("/{id_host}/setor", response_model=schemas.HostResponse)
 async def atualizar_setor_host(
@@ -53,32 +58,36 @@ async def atualizar_setor_host(
     host = await crud_hosts.get_host_by_id(db, id_host)
     if not host:
         raise HTTPException(status_code=404, detail="Host não encontrado")
-    
+    assert_same_org(current_user, host.id_org, "Host")
+
     if dados.id_setor is not None:
         from app.crud.setores import get_setor_by_id
         setor = await get_setor_by_id(db, dados.id_setor)
         if not setor:
             raise HTTPException(status_code=404, detail="Setor não encontrado")
+        assert_same_org(current_user, setor.id_org, "Setor")
         if not setor.ativo:
             raise HTTPException(status_code=422, detail="Não é possível associar host a um setor inativo")
-            
+
     return await crud_hosts.atribuir_setor(db, host, dados.id_setor)
 
 @router.get("/topologia", response_model=schemas.TopologiaResponse)
 async def obter_topologia(
+    id_org: int | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
     """
     Retorna a topologia completa em tempo real (Core -> Setores -> Hosts)
     combinando o estado ativo em memória do WebSocketManager com os dados
-    persistidos no PostgreSQL/TimescaleDB.
+    persistidos no PostgreSQL/TimescaleDB (isolado por organização).
     """
     agora_utc = datetime.now(timezone.utc)
     agora_local = datetime.now()
+    org_scope = resolve_org_scope(current_user, id_org)
 
-    hosts = await crud_hosts.get_hosts(db, skip=0, limit=1000)
-    setores_ativos = await crud_setores.get_setores(db, ativo=True, skip=0, limit=1000)
+    hosts = await crud_hosts.get_hosts(db, id_org=org_scope, skip=0, limit=1000)
+    setores_ativos = await crud_setores.get_setores(db, ativo=True, id_org=org_scope, skip=0, limit=1000)
     ws_snapshot = manager.get_active_snapshot()
 
     # Últimas métricas persistidas por host (fallback e histórico para offline)
@@ -353,15 +362,19 @@ async def obter_topologia(
 async def validar_mac(
     mac_address: str,
     db: AsyncSession = Depends(get_db),
-    auth_cred: AgentKey | str = Depends(require_bootstrap_or_agent_key),
+    auth_cred: AgentKey | BootstrapContext = Depends(require_bootstrap_or_agent_key),
 ):
     host = await crud_hosts.get_host_by_mac(db, mac_address)
     if not host:
         raise HTTPException(status_code=404, detail="Host não encontrado")
     if isinstance(auth_cred, AgentKey) and auth_cred.id_host != host.id_host:
         raise HTTPException(status_code=401, detail="X-Agent-Key não pertence a este host")
+    if isinstance(auth_cred, BootstrapContext) and not auth_cred.is_global:
+        if host.id_org is not None and auth_cred.id_org is not None and host.id_org != auth_cred.id_org:
+            raise HTTPException(status_code=403, detail="Host pertence a outra organização")
     return {
         "id_host": host.id_host,
+        "id_org": host.id_org,
         "nome": host.nome,
         "mac_address": host.mac_address,
         "ativo": host.ativo,
@@ -376,38 +389,63 @@ async def obter_host(
     host = await crud_hosts.get_host_by_id(db, id_host)
     if host is None:
         raise HTTPException(status_code=404, detail=f"Host {id_host} não encontrado")
+    assert_same_org(current_user, host.id_org, "Host")
     return host
 
 @router.post("/registrar")
 async def registrar_host(
     host_data: schemas.HostCreate,
     db: AsyncSession = Depends(get_db),
-    bootstrap_key: str = Depends(require_bootstrap_key),
+    bootstrap_ctx: BootstrapContext = Depends(require_bootstrap_key),
 ):
     try:
-        setores_ativos = await crud_setores.get_setores(db, ativo=True, limit=1000)
+        id_org_alvo = bootstrap_ctx.id_org
+        setores_ativos = await crud_setores.get_setores(db, ativo=True, id_org=id_org_alvo, limit=1000)
         id_setor_auto = encontrar_setor_por_ip(host_data.ip, setores_ativos)
+
+        if id_org_alvo is not None:
+            org = await crud_orgs.get_organizacao_by_id(db, id_org_alvo)
+            if org:
+                org.ultima_atividade = datetime.now()
+                db.add(org)
 
         host_existente = await crud_hosts.get_host_by_mac(db, host_data.mac_address)
         if host_existente:
+            if not bootstrap_ctx.is_global and id_org_alvo is not None and host_existente.id_org not in (None, id_org_alvo):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Este dispositivo (MAC) já está vinculado a outra organização.",
+                )
+            if host_existente.id_org is None and id_org_alvo is not None:
+                host_existente.id_org = id_org_alvo
+                db.add(host_existente)
             if host_existente.id_setor is None and id_setor_auto is not None:
                 await crud_hosts.atribuir_setor(db, host_existente, id_setor_auto)
             return {
                 "mensagem": "Host já conhecido",
                 "id_host": host_existente.id_host,
                 "id_setor": host_existente.id_setor,
+                "id_org": host_existente.id_org,
             }
 
-        novo_host = await crud_hosts.create_host(db, host_data, id_setor=id_setor_auto)
+        novo_host = await crud_hosts.create_host(
+            db,
+            host_data,
+            id_setor=id_setor_auto,
+            id_org=id_org_alvo,
+        )
         return {
             "mensagem": "Host registado com sucesso",
             "id_host": novo_host.id_host,
             "id_setor": novo_host.id_setor,
+            "id_org": novo_host.id_org,
         }
 
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Erro ao registar host: {str(e)}")
+        raise HTTPException(status_code=500, detail="Erro interno ao registrar host.")
 
 @router.post("/", response_model=schemas.HostResponse)
 async def criar_host(
@@ -416,16 +454,25 @@ async def criar_host(
     current_user: Usuario = Depends(require_papel("admin")),
 ):
     try:
-        setores_ativos = await crud_setores.get_setores(db, ativo=True, limit=1000)
+        setores_ativos = await crud_setores.get_setores(db, ativo=True, id_org=current_user.id_org, limit=1000)
         id_setor_auto = encontrar_setor_por_ip(host.ip, setores_ativos)
 
         host_existente = await crud_hosts.get_host_by_mac(db, host.mac_address)
         if host_existente:
+            assert_same_org(current_user, host_existente.id_org, "Host")
             return host_existente
 
-        return await crud_hosts.create_host(db, host, id_setor=id_setor_auto)
+        return await crud_hosts.create_host(
+            db,
+            host,
+            id_setor=id_setor_auto,
+            id_org=current_user.id_org,
+            owner_user_id=current_user.id_user,
+        )
 
-    except Exception as e:
+    except HTTPException:
+        raise
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Erro ao criar host: {str(e)}")   
+        raise HTTPException(status_code=500, detail="Erro interno ao criar host.")
 

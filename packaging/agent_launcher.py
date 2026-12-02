@@ -213,10 +213,10 @@ class InsightUtilAgentGUI:
         card = tk.Frame(main, bg=BG_CARD, highlightthickness=1, highlightbackground=BORDER, padx=14, pady=12)
         card.pack(fill="x", pady=(0, 10))
 
-        tk.Label(card, text="URL da Instância InsightUtil (ex.: http://192.168.10.5:8000):", bg=BG_CARD, fg=TEXT_SECONDARY, font=("Segoe UI", 9)).pack(anchor="w")
+        tk.Label(card, text="URL da Instância InsightUtil (ex.: https://seu-app.onrender.com ou http://192.168.10.5:8000):", bg=BG_CARD, fg=TEXT_SECONDARY, font=("Segoe UI", 9)).pack(anchor="w")
         self._make_entry(card, self.var_server_url, width=56).pack(fill="x", pady=(3, 8))
 
-        tk.Label(card, text="Chave Bootstrap (AGENT_BOOTSTRAP_KEY da sua instância):", bg=BG_CARD, fg=TEXT_SECONDARY, font=("Segoe UI", 9)).pack(anchor="w")
+        tk.Label(card, text="Chave de Vínculo da Organização / Bootstrap (obtida em Configurações -> Instaladores MSI):", bg=BG_CARD, fg=TEXT_SECONDARY, font=("Segoe UI", 9)).pack(anchor="w")
         self._make_entry(card, self.var_bootstrap_key, show="*", width=56).pack(fill="x", pady=(3, 8))
 
         tk.Checkbutton(

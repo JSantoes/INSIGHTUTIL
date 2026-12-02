@@ -51,6 +51,27 @@
         <strong class="tab-title">Instaladores (.MSI)</strong>
         <span class="tab-desc">Baixe o Agente para hosts ou o Setup de nova instância.</span>
       </button>
+
+      <button
+        v-if="podeGerenciarUsuarios"
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'equipe' }]"
+        @click="abrirAbaEquipe"
+      >
+        <span class="tab-code">// TUTELA &amp; ACESSO</span>
+        <strong class="tab-title">Usuários &amp; Equipe ({{ usuarios.length }})</strong>
+        <span class="tab-desc">Crie sub-usuários e gerencie a chave de vínculo de agentes.</span>
+      </button>
+
+      <button
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'lgpd' }]"
+        @click="abrirAbaLgpd"
+      >
+        <span class="tab-code">// COMPLIANCE</span>
+        <strong class="tab-title">Privacidade &amp; LGPD</strong>
+        <span class="tab-desc">Direitos Art. 18, portabilidade JSON, auditoria e sessões.</span>
+      </button>
     </div>
 
     <!-- ================================================================= -->
@@ -575,13 +596,40 @@
               </div>
             </div>
             <div>
-              <span class="cp-k">Chave Bootstrap (AGENT_BOOTSTRAP_KEY)</span>
-              <strong class="cp-v">
-                {{ instaladoresInfo.bootstrap_key ? '••••••••••••••••••••' : (instaladoresInfo.bootstrap_configurado ? 'Restrita a administradores' : 'Não configurada') }}
+              <span class="cp-k">Chave de Vínculo de Agentes (Sua Tutela / Organização)</span>
+              <strong v-if="ultimaChaveOrg" class="cp-v accent">{{ ultimaChaveOrg }}</strong>
+              <strong v-else class="cp-v">
+                {{
+                  instaladoresInfo.enrollment_key_prefix
+                    ? `Ativa (${instaladoresInfo.enrollment_key_prefix})`
+                    : (instaladoresInfo.bootstrap_key ? 'Chave Global Configurada' : 'Clique abaixo para gerar sua chave')
+                }}
               </strong>
-              <div v-if="instaladoresInfo.bootstrap_key" style="margin-top: 6px;">
-                <button type="button" class="btn btn-secondary btn-sm" @click="copiarTexto(instaladoresInfo.bootstrap_key, 'Chave Bootstrap')">
+              <div class="form-actions" style="margin-top: 6px;">
+                <button
+                  v-if="ultimaChaveOrg"
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  @click="copiarTexto(ultimaChaveOrg, 'Chave de Vínculo da Organização')"
+                >
                   Copiar Chave
+                </button>
+                <button
+                  v-if="instaladoresInfo.pode_gerar_chave_org"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  :disabled="rotacionandoChave"
+                  @click="rotacionarChaveOrg"
+                >
+                  {{ rotacionandoChave ? 'Gerando...' : 'Gerar / Rotacionar Chave de Tutela' }}
+                </button>
+                <button
+                  v-if="instaladoresInfo.bootstrap_key"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  @click="copiarTexto(instaladoresInfo.bootstrap_key, 'Chave Global Bootstrap')"
+                >
+                  Copiar Chave Global
                 </button>
               </div>
             </div>
@@ -604,6 +652,8 @@
               </span>
               <span v-if="instaladoresInfo?.instaladores?.agente?.disponivel" class="cidr-range-meta">
                 Versão {{ instaladoresInfo.instaladores.agente.versao }} · {{ instaladoresInfo.instaladores.agente.tamanho_mb }} MB
+                <br v-if="instaladoresInfo.instaladores.agente.sha256" />
+                <span v-if="instaladoresInfo.instaladores.agente.sha256">SHA-256: {{ instaladoresInfo.instaladores.agente.sha256.slice(0, 24) }}…</span>
               </span>
             </div>
             <div class="form-actions" style="margin-top: 10px;">
@@ -632,6 +682,8 @@
               </span>
               <span v-if="instaladoresInfo?.instaladores?.setup?.disponivel" class="cidr-range-meta">
                 Versão {{ instaladoresInfo.instaladores.setup.versao }} · {{ instaladoresInfo.instaladores.setup.tamanho_mb }} MB
+                <br v-if="instaladoresInfo.instaladores.setup.sha256" />
+                <span v-if="instaladoresInfo.instaladores.setup.sha256">SHA-256: {{ instaladoresInfo.instaladores.setup.sha256.slice(0, 24) }}…</span>
               </span>
             </div>
             <div class="form-actions" style="margin-top: 10px;">
@@ -644,6 +696,188 @@
                 {{ downloadingMsi === 'setup' ? 'Baixando...' : 'Baixar InsightUtil-Setup.msi' }}
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ================================================================= -->
+    <!-- ABA 5: USUÁRIOS & EQUIPE (TUTELA DA ORGANIZAÇÃO)                  -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'equipe' && podeGerenciarUsuarios">
+      <div class="settings-card card">
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// USUÁRIOS &amp; TUTELA DA ORGANIZAÇÃO</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarEquipe">
+            Atualizar Lista
+          </button>
+        </div>
+
+        <p class="section-description blocklist-intro">
+          Crie contas para sua equipe com papéis controlados (<strong>Analista</strong> ou <strong>Operador</strong>)
+          estritamente vinculadas à sua organização. Sub-usuários nunca têm acesso a outras instâncias.
+        </p>
+
+        <div v-if="equipeFeedback" :class="['feedback-box', equipeFeedbackType]" style="margin-bottom: 12px;">
+          {{ equipeFeedback }}
+        </div>
+
+        <div v-if="minhaOrg" class="cidr-preview-box" style="margin-bottom: 16px;">
+          <div class="cidr-preview-title">// ORGANIZAÇÃO SOB SUA TUTELA</div>
+          <div class="cidr-preview-grid">
+            <div>
+              <span class="cp-k">Nome</span>
+              <strong class="cp-v accent">{{ minhaOrg.nome }}</strong>
+            </div>
+            <div>
+              <span class="cp-k">Hosts Vinculados</span>
+              <strong class="cp-v">{{ minhaOrg.total_hosts }}</strong>
+            </div>
+            <div>
+              <span class="cp-k">Usuários</span>
+              <strong class="cp-v">{{ minhaOrg.total_usuarios }}</strong>
+            </div>
+            <div>
+              <span class="cp-k">Chave de Agentes</span>
+              <strong class="cp-v">{{ minhaOrg.enrollment_key_prefix || 'Não gerada' }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="setor-form top-form" style="margin-bottom: 16px;">
+          <h4 class="form-title">// CRIAR SUB-USUÁRIO NA ORGANIZAÇÃO</h4>
+          <div class="form-two-cols">
+            <div class="form-group">
+              <label>Nome</label>
+              <input v-model="formUsuario.nome" type="text" class="setting-input full-input" placeholder="Ex.: Ana Silva" />
+            </div>
+            <div class="form-group">
+              <label>E-mail</label>
+              <input v-model="formUsuario.email" type="email" class="setting-input full-input" placeholder="ana@empresa.com" />
+            </div>
+            <div class="form-group">
+              <label>Senha inicial (mín. 8, letras + números)</label>
+              <input v-model="formUsuario.senha" type="password" class="setting-input full-input" placeholder="••••••••" />
+            </div>
+            <div class="form-group">
+              <label>Papel de Acesso</label>
+              <select v-model="formUsuario.papel" class="setting-select full-input">
+                <option value="operador">Operador (Visualização &amp; Alertas)</option>
+                <option value="analista">Analista (Setores, Domínios &amp; Limiares)</option>
+                <option value="admin">Admin da Organização</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" :disabled="savingUsuario" @click="criarUsuarioEquipe">
+              {{ savingUsuario ? 'Criando...' : 'Criar Usuário' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="usuarios.length === 0" class="empty-inline">
+          Nenhum usuário encontrado nesta organização.
+        </div>
+        <div v-else class="setores-list">
+          <div v-for="u in usuarios" :key="u.id_user" class="setor-item">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <strong class="setor-name">{{ u.nome }}</strong>
+                <span :class="['badge', u.papel === 'oraculo' ? 'warning' : u.papel === 'admin' ? 'online' : 'info']">
+                  {{ u.papel }}
+                </span>
+                <span :class="['badge', u.ativo ? 'online' : 'crit']">
+                  {{ u.ativo ? 'Ativo' : 'Inativo' }}
+                </span>
+              </div>
+              <span class="setor-desc">{{ u.email }}</span>
+            </div>
+            <div v-if="u.papel !== 'oraculo'" class="setor-actions">
+              <select
+                class="setting-select"
+                :value="u.papel"
+                @change="alterarPapelUsuario(u, $event.target.value)"
+              >
+                <option value="operador">operador</option>
+                <option value="analista">analista</option>
+                <option value="admin">admin</option>
+              </select>
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="u.ativo ? 'btn-danger' : 'btn-success'"
+                @click="toggleAtivoUsuario(u)"
+              >
+                {{ u.ativo ? 'Desativar' : 'Ativar' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ================================================================= -->
+    <!-- ABA 6: PRIVACIDADE, LGPD & AUDITORIA                              -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'lgpd'">
+      <div class="settings-card card">
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// PRIVACIDADE, CONFORMIDADE LGPD &amp; SEGURANÇA</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarDadosLgpd">
+            Atualizar
+          </button>
+        </div>
+
+        <div v-if="lgpdFeedback" :class="['feedback-box', lgpdFeedbackType]" style="margin-bottom: 14px;">
+          {{ lgpdFeedback }}
+        </div>
+
+        <div v-if="politicaLgpd" class="cidr-preview-box" style="margin-bottom: 16px;">
+          <div class="cidr-preview-title">// POLÍTICA DE PRIVACIDADE — LEI Nº 13.709/2018 (v{{ politicaLgpd.versao_termos }})</div>
+          <p class="setor-desc"><strong>Encarregado (DPO):</strong> {{ politicaLgpd.encarregado_dpo }}</p>
+          <p class="setor-desc">
+            <strong>Escopo estrito de telemetria:</strong>
+            {{ politicaLgpd.dados_coletados.dados_nao_coletados[0] }}
+          </p>
+          <p class="setor-desc">
+            <strong>Retenção legal:</strong>
+            Telemetria ({{ politicaLgpd.retencao.metricas_telemetria_dias }} dias) ·
+            Logs de auditoria ({{ politicaLgpd.retencao.logs_auditoria_dias }} dias — Art. 15 do Marco Civil da Internet).
+          </p>
+        </div>
+
+        <div class="form-actions" style="margin-bottom: 18px;">
+          <button type="button" class="btn btn-primary" @click="baixarMeusDadosLgpd">
+            Exportar Meus Dados (JSON — Art. 18 LGPD)
+          </button>
+          <button type="button" class="btn btn-secondary" @click="encerrarTodasSessoes">
+            Encerrar Todas as Sessões Ativas
+          </button>
+          <button
+            v-if="userPapel !== 'oraculo'"
+            type="button"
+            class="btn btn-danger"
+            @click="solicitarAnonimizacaoConta"
+          >
+            Excluir / Anonimizar Minha Conta (Art. 18, VI)
+          </button>
+        </div>
+
+        <h4 class="form-title" style="margin-bottom: 10px;">// LOGS DE AUDITORIA DE SEGURANÇA ({{ auditoriaLogs.length }})</h4>
+        <div v-if="auditoriaLogs.length === 0" class="empty-inline">
+          Nenhum registro de auditoria disponível.
+        </div>
+        <div v-else class="setores-list">
+          <div v-for="log in auditoriaLogs" :key="log.id_log" class="setor-item">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <span class="badge info">{{ log.acao }}</span>
+                <span class="setor-desc">{{ log.usuario_email || 'Sistema' }}</span>
+                <span class="cidr-range-meta">{{ log.ip_origem || '' }}</span>
+              </div>
+              <span class="setor-desc">{{ log.detalhes || '—' }}</span>
+            </div>
+            <span class="cidr-range-meta">{{ formatDateBr(log.criado_em) }}</span>
           </div>
         </div>
       </div>
@@ -739,13 +973,34 @@ export default {
       instaladoresInfo: null,
       downloadingMsi: '',
       downloadFeedback: '',
-      downloadFeedbackType: 'success'
+      downloadFeedbackType: 'success',
+      ultimaChaveOrg: '',
+      rotacionandoChave: false,
+      minhaOrg: null,
+      usuarios: [],
+      equipeFeedback: '',
+      equipeFeedbackType: 'success',
+      savingUsuario: false,
+      formUsuario: {
+        nome: '',
+        email: '',
+        senha: '',
+        papel: 'operador'
+      },
+      politicaLgpd: null,
+      auditoriaLogs: [],
+      lgpdFeedback: '',
+      lgpdFeedbackType: 'success'
     };
   },
   computed: {
     podeGerenciar() {
       const papel = (this.userPapel || '').toLowerCase();
-      return papel === 'admin' || papel === 'analista';
+      return papel === 'oraculo' || papel === 'admin' || papel === 'analista';
+    },
+    podeGerenciarUsuarios() {
+      const papel = (this.userPapel || '').toLowerCase();
+      return papel === 'oraculo' || papel === 'admin';
     },
     cidrPreviewResult() {
       if (!this.formSetor.usarCidr) return { info: null, error: '' };
@@ -780,10 +1035,19 @@ export default {
   },
   mounted() {
     this.settings = getSettings();
+    try {
+      const savedKey = sessionStorage.getItem('insightutil_new_enrollment_key');
+      if (savedKey) {
+        this.ultimaChaveOrg = savedKey;
+      }
+    } catch (_) {}
     this.carregarLimiaresBackend();
     this.carregarSetores();
     this.carregarDominios();
     this.carregarInstaladores();
+    if (this.podeGerenciarUsuarios) {
+      this.carregarEquipe();
+    }
   },
   methods: {
     showSettingsFeedback(message, type = 'success') {
@@ -1068,6 +1332,147 @@ export default {
         this.downloadFeedback = `Não foi possível copiar automaticamente. Valor: ${texto}`;
         this.downloadFeedbackType = 'error';
       }
+    },
+    async rotacionarChaveOrg() {
+      this.rotacionandoChave = true;
+      this.downloadFeedback = '';
+      try {
+        const res = await this.controller.rotacionarChaveOrganizacao();
+        this.ultimaChaveOrg = res.enrollment_key;
+        try {
+          sessionStorage.setItem('insightutil_new_enrollment_key', res.enrollment_key);
+        } catch (_) {}
+        this.downloadFeedback = 'Nova Chave de Vínculo gerada! Copie e utilize no InsightUtil-Agente.msi para vincular hosts à sua tutela.';
+        this.downloadFeedbackType = 'success';
+        await this.carregarInstaladores();
+        if (this.podeGerenciarUsuarios) await this.carregarEquipe();
+      } catch (err) {
+        this.downloadFeedback = `Erro ao rotacionar chave: ${err.message}`;
+        this.downloadFeedbackType = 'error';
+      } finally {
+        this.rotacionandoChave = false;
+      }
+    },
+    // ====== Usuários & Equipe ======
+    abrirAbaEquipe() {
+      this.activeTab = 'equipe';
+      this.carregarEquipe();
+    },
+    async carregarEquipe() {
+      try {
+        const [org, lista] = await Promise.all([
+          this.controller.getMinhaOrganizacao(),
+          this.controller.getUsuarios()
+        ]);
+        this.minhaOrg = org;
+        this.usuarios = Array.isArray(lista) ? lista : [];
+      } catch (err) {
+        this.equipeFeedback = `Erro ao carregar equipe: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      }
+    },
+    async criarUsuarioEquipe() {
+      this.equipeFeedback = '';
+      if (!this.formUsuario.nome.trim() || !this.formUsuario.email.trim() || this.formUsuario.senha.length < 8) {
+        this.equipeFeedback = 'Preencha nome, e-mail válido e senha forte (mínimo 8 caracteres, letras e números).';
+        this.equipeFeedbackType = 'error';
+        return;
+      }
+      this.savingUsuario = true;
+      try {
+        const criado = await this.controller.criarSubUsuario(this.formUsuario);
+        this.equipeFeedback = `Usuário "${criado.nome}" (${criado.papel}) criado sob sua organização.`;
+        this.equipeFeedbackType = 'success';
+        this.formUsuario = { nome: '', email: '', senha: '', papel: 'operador' };
+        await this.carregarEquipe();
+      } catch (err) {
+        this.equipeFeedback = `Erro: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      } finally {
+        this.savingUsuario = false;
+      }
+    },
+    async alterarPapelUsuario(u, novoPapel) {
+      this.equipeFeedback = '';
+      try {
+        await this.controller.atualizarSubUsuario(u.id_user, { papel: novoPapel });
+        this.equipeFeedback = `Papel de ${u.nome} atualizado para ${novoPapel}.`;
+        this.equipeFeedbackType = 'success';
+        await this.carregarEquipe();
+      } catch (err) {
+        this.equipeFeedback = `Erro: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      }
+    },
+    async toggleAtivoUsuario(u) {
+      this.equipeFeedback = '';
+      try {
+        await this.controller.atualizarSubUsuario(u.id_user, { ativo: !u.ativo });
+        await this.carregarEquipe();
+      } catch (err) {
+        this.equipeFeedback = `Erro: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      }
+    },
+    // ====== LGPD & Privacidade ======
+    abrirAbaLgpd() {
+      this.activeTab = 'lgpd';
+      this.carregarDadosLgpd();
+    },
+    async carregarDadosLgpd() {
+      try {
+        const [pol, logs] = await Promise.all([
+          this.controller.getPoliticaLgpd(),
+          this.controller.getAuditoriaLgpd(60)
+        ]);
+        this.politicaLgpd = pol;
+        this.auditoriaLogs = Array.isArray(logs) ? logs : [];
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao carregar dados LGPD: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      }
+    },
+    async baixarMeusDadosLgpd() {
+      this.lgpdFeedback = '';
+      try {
+        const dados = await this.controller.exportarMeusDadosLgpd();
+        const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `insightutil-meus-dados-lgpd-${Date.now()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        this.lgpdFeedback = 'Exportação de dados pessoais concluída (Art. 18 da LGPD).';
+        this.lgpdFeedbackType = 'success';
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao exportar dados: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      }
+    },
+    async encerrarTodasSessoes() {
+      if (!confirm('Deseja encerrar todas as sessões ativas da sua conta em todos os dispositivos?')) return;
+      await auth.logoutAll();
+      this.$router.push('/login');
+    },
+    async solicitarAnonimizacaoConta() {
+      if (!confirm('ATENÇÃO (LGPD Art. 18, VI): Seus dados pessoais serão anonimizados irreversivelmente e sua conta será desativada. Deseja continuar?')) {
+        return;
+      }
+      try {
+        await this.controller.anonimizarMinhaContaLgpd();
+        await auth.logout();
+        this.$router.push('/login');
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao anonimizar conta: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      }
+    },
+    formatDateBr(iso) {
+      if (!iso) return '—';
+      return new Date(iso).toLocaleString('pt-BR');
     }
   }
 };

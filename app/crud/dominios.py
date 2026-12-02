@@ -1,6 +1,6 @@
 import re
 
-from sqlalchemy import desc, or_, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import DominioBloqueado, Setor
@@ -28,6 +28,7 @@ async def listar_dominios(
     db: AsyncSession,
     ativo: bool | None = None,
     id_setor: int | None = None,
+    id_org: int | None = None,
 ) -> list[dict]:
     stmt = (
         select(DominioBloqueado, Setor.nome.label("setor_nome"))
@@ -37,6 +38,8 @@ async def listar_dominios(
         stmt = stmt.where(DominioBloqueado.ativo == ativo)
     if id_setor is not None:
         stmt = stmt.where(DominioBloqueado.id_setor == id_setor)
+    if id_org is not None:
+        stmt = stmt.where(DominioBloqueado.id_org == id_org)
     stmt = stmt.order_by(desc(DominioBloqueado.criado_em))
     rows = (await db.execute(stmt)).all()
     return [
@@ -59,8 +62,14 @@ async def get_dominio_by_id(db: AsyncSession, id_dominio: int) -> DominioBloquea
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
-async def get_dominio_by_nome(db: AsyncSession, dominio: str) -> DominioBloqueado | None:
-    stmt = select(DominioBloqueado).where(DominioBloqueado.dominio == dominio)
+async def get_dominio_by_nome(
+    db: AsyncSession,
+    dominio: str,
+    id_org: int | None = None,
+) -> DominioBloqueado | None:
+    stmt = select(DominioBloqueado).where(func.lower(DominioBloqueado.dominio) == dominio.lower())
+    if id_org is not None:
+        stmt = stmt.where(DominioBloqueado.id_org == id_org)
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
@@ -70,11 +79,13 @@ async def criar_dominio(
     motivo: str | None,
     id_setor: int | None,
     criado_por: int | None,
+    id_org: int | None = None,
 ) -> DominioBloqueado:
     reg = DominioBloqueado(
         dominio=dominio,
         motivo=motivo,
         id_setor=id_setor,
+        id_org=id_org,
         ativo=True,
         criado_por=criado_por,
     )
@@ -98,8 +109,14 @@ async def deletar_dominio(db: AsyncSession, reg: DominioBloqueado) -> None:
     await db.flush()
 
 
-async def listar_dominios_ativos_para_setor(db: AsyncSession, id_setor: int | None) -> list[str]:
+async def listar_dominios_ativos_para_setor(
+    db: AsyncSession,
+    id_setor: int | None,
+    id_org: int | None = None,
+) -> list[str]:
     stmt = select(DominioBloqueado.dominio).where(DominioBloqueado.ativo.is_(True))
+    if id_org is not None:
+        stmt = stmt.where(DominioBloqueado.id_org == id_org)
     if id_setor is not None:
         stmt = stmt.where(
             or_(DominioBloqueado.id_setor.is_(None), DominioBloqueado.id_setor == id_setor)

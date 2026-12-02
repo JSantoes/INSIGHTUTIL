@@ -52,6 +52,53 @@ export async function login(email, senha) {
   return data;
 }
 
+export async function signupInstancia(payload) {
+  const baseUrl = getBaseApiUrl();
+  const resp = await fetch(`${baseUrl}/auth/signup-instancia`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+
+  if (!resp.ok) {
+    let detail = 'Não foi possível concluir o cadastro';
+    try {
+      const err = await resp.json();
+      if (Array.isArray(err.detail) && err.detail[0]?.msg) {
+        detail = err.detail[0].msg;
+      } else if (err.detail) {
+        detail = err.detail;
+      }
+    } catch (_) {}
+    throw new Error(detail);
+  }
+
+  const data = await resp.json();
+  accessToken = data.access_token;
+  if (data.enrollment_key) {
+    try {
+      sessionStorage.setItem('insightutil_new_enrollment_key', data.enrollment_key);
+    } catch (_) {}
+  }
+  return data;
+}
+
+export async function logoutAll() {
+  const baseUrl = getBaseApiUrl();
+  const currentToken = accessToken;
+  accessToken = null;
+  if (currentToken) {
+    try {
+      await fetch(`${baseUrl}/auth/logout-all`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${currentToken}` },
+        credentials: 'include',
+      });
+    } catch (_) {}
+  }
+}
+
 export async function logout() {
   const baseUrl = getBaseApiUrl();
   const currentToken = accessToken;
@@ -135,7 +182,9 @@ export async function apiFetch(url, options = {}) {
 
 export default {
   login,
+  signupInstancia,
   logout,
+  logoutAll,
   getAccessToken,
   isAuthenticated,
   getUserPapel,

@@ -1,0 +1,59 @@
+# InsightUtil — Render Blueprint (Deploy Escalável em Produção)
+# Documentação: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: insightutil
+    runtime: python
+    plan: starter
+    healthCheckPath: /api/v1/health
+    buildCommand: |
+      pip install --upgrade pip
+      pip install -r requirements.txt
+      npm ci
+      npm run build
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    envVars:
+      - key: ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: "3.13.6"
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: insightutil-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: AGENT_BOOTSTRAP_KEY
+        generateValue: true
+      - key: ADMIN_BOOTSTRAP_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: REFRESH_TOKEN_EXPIRE_HOURS
+        value: "8"
+      # Modo Oráculo (Pré-Lançamento): altere para "false" antes do lançamento oficial público
+      - key: ENABLE_ORACLE_MODE
+        value: "true"
+      # Conformidade LGPD e Retenção
+      - key: METRICS_RETENTION_DAYS
+        value: "90"
+      - key: AUDIT_RETENTION_DAYS
+        value: "180"
+      - key: LGPD_DPO_EMAIL
+        value: "privacidade@insightutil.local"
+      - key: DB_POOL_SIZE
+        value: "10"
+      - key: DB_MAX_OVERFLOW
+        value: "20"
+
+databases:
+  - name: insightutil-db
+    plan: starter
+    databaseName: insightutil
+    user: insightutil

@@ -1,27 +1,44 @@
 """
-InsightUtil — Router de Downloads de Instaladores MSI
-
-Permite que usuários autenticados baixem diretamente pelo painel web:
-- InsightUtil-Agente.msi (instalador do agente para dispositivos monitorados)
-- InsightUtil-Setup.msi (instalador completo de nova instância do InsightUtil)
+InsightUtil — Router de Downloads de Instaladores MSI (com integridade SHA-256 OWASP A08)
 """
 
+import hashlib
 import os
 import socket
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
 from app.core.runtime_paths import find_installer_file
+from app.core.tenant import is_oracle
+from app.crud import organizacoes as crud_orgs
 from app.models.models import Usuario
+from app.services.database import get_db
 
 router = APIRouter(prefix="/api/v1/downloads", tags=["Downloads"])
 
 AGENT_MSI_NAME = "InsightUtil-Agente.msi"
 SETUP_MSI_NAME = "InsightUtil-Setup.msi"
 APP_VERSION = "1.0.0"
+
+_SHA_CACHE: dict[tuple[str, float, int], str] = {}
+
+
+def _sha256_file(path: Path) -> str:
+    st = path.stat()
+    key = (str(path), st.st_mtime, st.st_size)
+    if key in _SHA_CACHE:
+        return _SHA_CACHE[key]
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    digest = h.hexdigest()
+    _SHA_CACHE[key] = digest
+    return digest
 
 
 def _detectar_ip_lan() -> str:
@@ -34,8 +51,13 @@ def _detectar_ip_lan() -> str:
 
 
 def _sugerir_url_instancia(request: Request) -> str:
-    scheme = request.url.scheme or "http"
-    host = request.url.hostname or "localhost"
+    public_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if public_url:
+        return public_url
+    scheme = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
+    host = request.headers.get("x-forwarded-host") or request.url.hostname or "localhost"
+    if ":" in host:
+        return f"{scheme}://{host}"
     port = request.url.port
     if host in ("0.0.0.0", "127.0.0.1", "localhost"):
         host = _detectar_ip_lan()
@@ -53,6 +75,7 @@ def _descrever_msi(filename: str, download_path: str) -> dict:
             "versao": APP_VERSION,
             "tamanho_bytes": 0,
             "tamanho_mb": 0.0,
+            "sha256": None,
             "download_url": download_path,
         }
     size = path.stat().st_size
@@ -62,6 +85,7 @@ def _descrever_msi(filename: str, download_path: str) -> dict:
         "versao": APP_VERSION,
         "tamanho_bytes": size,
         "tamanho_mb": round(size / (1024 * 1024), 2),
+        "sha256": _sha256_file(path),
         "download_url": download_path,
     }
 
@@ -69,19 +93,31 @@ def _descrever_msi(filename: str, download_path: str) -> dict:
 @router.get("/disponiveis")
 async def listar_instaladores_disponiveis(
     request: Request,
+    db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    """Lista os instaladores MSI disponíveis e os dados de conexão desta instância."""
+    """Lista os instaladores MSI disponíveis, SHA-256 e dados de conexão da tutela."""
     instancia_url = _sugerir_url_instancia(request)
     bootstrap_key = os.getenv("AGENT_BOOTSTRAP_KEY", "").strip()
-    is_admin = str(getattr(current_user, "papel", "")).lower() == "admin"
+    is_admin_or_oracle = str(getattr(current_user, "papel", "")).lower() in ("admin", "oraculo")
+
+    org = (
+        await crud_orgs.get_organizacao_by_id(db, current_user.id_org)
+        if current_user.id_org is not None
+        else None
+    )
 
     return {
         "versao": APP_VERSION,
         "instancia_url": instancia_url,
         "api_base_url": f"{instancia_url}/api/v1",
+        "organizacao_nome": org.nome if org else None,
+        "enrollment_key_configurada": bool(org and org.enrollment_key_hash),
+        "enrollment_key_prefix": org.enrollment_key_prefix if org else None,
         "bootstrap_configurado": bool(bootstrap_key),
-        "bootstrap_key": bootstrap_key if is_admin else None,
+        # Chave global só é exposta ao Oráculo; admins de organização usam sua própria enrollment_key rotacionável
+        "bootstrap_key": bootstrap_key if is_oracle(current_user) else None,
+        "pode_gerar_chave_org": is_admin_or_oracle,
         "instaladores": {
             "agente": _descrever_msi(AGENT_MSI_NAME, "/api/v1/downloads/agente-msi"),
             "setup": _descrever_msi(SETUP_MSI_NAME, "/api/v1/downloads/setup-msi"),
