@@ -10,10 +10,36 @@ Inclui:
 - Instalador do Agente (InsightUtil-Agente.msi) embutido para download direto pelo painel
 """
 
+import sys
 from pathlib import Path
 from cx_Freeze import Executable, setup
+from cx_Freeze.hooks import _anyio_ as _cx_anyio_hook
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def _safe_anyio_hook(self, finder, module):
+    """Compatibiliza o hook do cx_Freeze com anyio 4.12+ (onde alguns submodulos sao opcionais)."""
+    finder.exclude_module("anyio.pytest_plugin")
+    for sub in (
+        "anyio._backends._asyncio",
+        "anyio.from_thread",
+        "anyio.functools",
+        "anyio.itertools",
+        "anyio.to_interpreter",
+        "anyio.to_process",
+        "anyio.to_thread",
+    ):
+        try:
+            finder.include_module(sub)
+        except ImportError:
+            pass
+
+
+_cx_anyio_hook.Hook.anyio = _safe_anyio_hook
+
 ICON_PATH = ROOT / "packaging" / "assets" / "insightutil.ico"
 OUTPUT_DIR = ROOT / "installers" / "output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -32,6 +58,7 @@ if agent_msi.is_file():
 
 build_exe_options = {
     "build_exe": str(ROOT / "installers" / "build" / "server"),
+    "path": [str(ROOT), *sys.path],
     "packages": [
         "app",
         "fastapi",

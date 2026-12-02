@@ -62,6 +62,9 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+# Limpa pastas temporarias *.egg-info geradas pelo setuptools/cx_Freeze na raiz
+Get-ChildItem -Path $projectRoot -Directory -Filter "*.egg-info" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
 Write-Host ""
 Write-Host "==============================================" -ForegroundColor Green
 Write-Host (U "  Instaladores MSI gerados com sucesso!") -ForegroundColor Green
