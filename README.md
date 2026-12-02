@@ -1,6 +1,6 @@
 # InsightUtil
 
-Plataforma **multi-tenant** de monitoramento de infraestrutura, topologia de rede e telemetria de hosts em tempo real, com instaladores nativos Windows (`.msi`), blindagem **OWASP Top 10**, conformidade **LGPD** e arquitetura pronta para nuvem (**Render**).
+Plataforma **multi-tenant** de monitoramento de infraestrutura, topologia de rede e telemetria de hosts em tempo real, com instaladores nativos Windows (`.msi`), blindagem **OWASP Top 10**, conformidade **LGPD** e arquitetura pronta para nuvem.
 
 ---
 

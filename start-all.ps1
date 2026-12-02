@@ -1,6 +1,6 @@
 # Script de Inicializacao Completa - InsightUtil
-# Inicia Backend, Frontend e Agente em janelas separadas e permite encerrar
-# todos os servidores de uma vez pressionando Ctrl+C nesta janela.
+# Inicia Backend, Frontend e Agente em janelas separadas com logs estruturados
+# por data, servico e mensagem, e permite encerrar todos com Ctrl+C.
 
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -24,20 +24,25 @@ if (-not (Test-Path "app\main.py") -or -not (Test-Path "package.json")) {
 }
 
 $projectRoot = (Get-Location).Path
+. (Join-Path $projectRoot "scripts\logging-helper.ps1")
+$logCtx = Initialize-InsightUtilLogging -ProjectRoot $projectRoot -ServiceName "ORQUESTRADOR"
+$dateFolder = (Get-Date).ToString("yyyy-MM-dd")
+$logsDir = Join-Path (Join-Path $projectRoot "logs") $dateFolder
+
 $managedProcesses = @()
 
 function Stop-ManagedProcesses {
     param([array]$Processes)
 
     Write-Host ""
-    Write-Host "Encerrando todos os servidores (Backend, Frontend e Agente)..." -ForegroundColor Yellow
+    Write-ServiceLogLine -LogCtx $logCtx -Message "Encerrando todos os servidores (Backend, Frontend e Agente)..." -Color "Yellow"
 
     foreach ($item in $Processes) {
         $proc = $item.Process
         if ($null -ne $proc -and -not $proc.HasExited) {
             try {
                 & taskkill /PID $proc.Id /T /F 2>$null | Out-Null
-                Write-Host "  [OK] $($item.Name) encerrado (PID $($proc.Id))." -ForegroundColor Green
+                Write-ServiceLogLine -LogCtx $logCtx -Message "[OK] $($item.Name) encerrado (PID $($proc.Id))." -Color "Green"
             } catch {
                 try {
                     Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
@@ -46,10 +51,10 @@ function Stop-ManagedProcesses {
         }
     }
 
-    Write-Host "Todos os servidores foram interrompidos." -ForegroundColor Cyan
+    Write-ServiceLogLine -LogCtx $logCtx -Message "Todos os servidores foram interrompidos." -Color "Cyan"
 }
 
-Write-Host "Iniciando o Backend (FastAPI), o Frontend (Vite) e o Agente em janelas separadas..." -ForegroundColor Yellow
+Write-ServiceLogLine -LogCtx $logCtx -Message "Iniciando Backend (FastAPI), Frontend (Vite) e Agente em janelas separadas..." -Color "Yellow"
 Write-Host ""
 
 try {
@@ -58,36 +63,51 @@ try {
     $agenteScript   = "`"$(Join-Path $projectRoot 'start-agente.ps1')`""
 
     # 1. Iniciar Backend em nova janela
-    Write-Host "Iniciando Backend..." -ForegroundColor Green
+    Write-ServiceLogLine -LogCtx $logCtx -Message "Iniciando Backend..." -Color "Green"
     $backendProc = Start-Process -FilePath "powershell.exe" `
         -ArgumentList @("-ExecutionPolicy", "Bypass", "-File", $backendScript) `
         -WorkingDirectory $projectRoot `
         -PassThru
-    $managedProcesses += [PSCustomObject]@{ Name = "Backend"; Process = $backendProc; ReportedExit = $false }
+    $managedProcesses += [PSCustomObject]@{
+        Name         = "Backend"
+        Process      = $backendProc
+        LogFile      = Join-Path $logsDir "backend.log"
+        ReportedExit = $false
+    }
 
     # Aguardar inicializacao do backend
     Write-Host "Aguardando backend iniciar..." -ForegroundColor Yellow
     Start-Sleep -Seconds 3
 
     # 2. Iniciar Frontend em nova janela
-    Write-Host "Iniciando Frontend..." -ForegroundColor Green
+    Write-ServiceLogLine -LogCtx $logCtx -Message "Iniciando Frontend..." -Color "Green"
     $frontendProc = Start-Process -FilePath "powershell.exe" `
         -ArgumentList @("-ExecutionPolicy", "Bypass", "-File", $frontendScript) `
         -WorkingDirectory $projectRoot `
         -PassThru
-    $managedProcesses += [PSCustomObject]@{ Name = "Frontend"; Process = $frontendProc; ReportedExit = $false }
+    $managedProcesses += [PSCustomObject]@{
+        Name         = "Frontend"
+        Process      = $frontendProc
+        LogFile      = Join-Path $logsDir "frontend.log"
+        ReportedExit = $false
+    }
 
     # Pequena pausa antes do agente
     Write-Host (U "Aguardando servi\u00E7os iniciarem...") -ForegroundColor Yellow
     Start-Sleep -Seconds 2
 
-    # 3. Iniciar Agente em nova janela (instancia unica)
-    Write-Host (U "Iniciando Agente de coleta de m\u00E9tricas...") -ForegroundColor Green
+    # 3. Iniciar Agente em nova janela
+    Write-ServiceLogLine -LogCtx $logCtx -Message (U "Iniciando Agente de coleta de m\u00E9tricas...") -Color "Green"
     $agenteProc = Start-Process -FilePath "powershell.exe" `
         -ArgumentList @("-ExecutionPolicy", "Bypass", "-File", $agenteScript) `
         -WorkingDirectory $projectRoot `
         -PassThru
-    $managedProcesses += [PSCustomObject]@{ Name = "Agente"; Process = $agenteProc; ReportedExit = $false }
+    $managedProcesses += [PSCustomObject]@{
+        Name         = "Agente"
+        Process      = $agenteProc
+        LogFile      = Join-Path $logsDir "agente.log"
+        ReportedExit = $false
+    }
 
     Write-Host ""
     Write-Host "==========================================" -ForegroundColor Green
@@ -98,6 +118,9 @@ try {
     Write-Host "Docs API: http://localhost:8000/docs" -ForegroundColor Cyan
     Write-Host "Frontend: http://localhost:3000" -ForegroundColor Cyan
     Write-Host (U "Agente:   coleta de m\u00E9tricas a cada 2s (via WebSocket)") -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host ("Logs unificados: " + $logCtx.UnifiedLogPath) -ForegroundColor DarkCyan
+    Write-Host ("Pasta de logs:   " + $logsDir) -ForegroundColor DarkCyan
     Write-Host ""
     Write-Host "Acesse http://localhost:3000 no seu navegador." -ForegroundColor Yellow
     Write-Host "Pressione Ctrl+C nesta janela para interromper TODOS os servidores." -ForegroundColor Yellow
@@ -114,7 +137,14 @@ try {
                     $algumAtivo = $true
                 } elseif (-not $item.ReportedExit) {
                     $item.ReportedExit = $true
-                    Write-Host (U "  [AVISO] $($item.Name) encerrado (c\u00F3digo $($item.Process.ExitCode)).") -ForegroundColor Yellow
+                    $exitCode = $item.Process.ExitCode
+                    Write-ServiceLogLine -LogCtx $logCtx -Message (U "[AVISO] $($item.Name) encerrado (c\u00F3digo $exitCode).") -Color "Yellow"
+                    if ($exitCode -ne 0 -and $exitCode -ne -1073741510 -and (Test-Path $item.LogFile)) {
+                        Write-Host (U "  \u00DAltimas linhas de $($item.LogFile):") -ForegroundColor Red
+                        Get-Content -Path $item.LogFile -Tail 10 -Encoding UTF8 | ForEach-Object {
+                            Write-Host ("    " + $_) -ForegroundColor DarkRed
+                        }
+                    }
                 }
             }
         }
