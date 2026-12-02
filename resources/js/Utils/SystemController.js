@@ -423,9 +423,24 @@ class SystemController {
 
   async baixarInstaladorMsi(tipo = 'agente', externalUrl = null) {
     const filename = tipo === 'setup' ? 'InsightUtil-Setup.msi' : 'InsightUtil-Agente.msi';
-    if (externalUrl) {
+    let targetExternalUrl = externalUrl;
+
+    if (!targetExternalUrl) {
+      const info = await this.getInstaladoresDisponiveis();
+      const item = info?.instaladores?.[tipo];
+      if (!item || !item.disponivel) {
+        const envVar = tipo === 'setup' ? 'SETUP_MSI_DOWNLOAD_URL' : 'AGENT_MSI_DOWNLOAD_URL';
+        throw new Error(
+          `O arquivo "${filename}" ainda não está disponível para download nesta instância. ` +
+          `Publique os MSIs (ex.: GitHub Releases) e defina ${envVar} nas variáveis de ambiente do Render.`
+        );
+      }
+      targetExternalUrl = item.external_url || null;
+    }
+
+    if (targetExternalUrl) {
       const a = document.createElement('a');
-      a.href = externalUrl;
+      a.href = targetExternalUrl;
       a.download = filename;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';

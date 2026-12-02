@@ -37,6 +37,12 @@
       </div>
     </div>
 
+    <!-- Feedback do download de MSI -->
+    <div v-if="downloadFeedback" :class="['msi-feedback-banner', downloadFeedbackType]">
+      <span>{{ downloadFeedback }}</span>
+      <button type="button" class="msi-feedback-close" @click="downloadFeedback = ''">&times;</button>
+    </div>
+
     <!-- Estado de carregamento -->
     <div v-if="loading" class="loading-state card">
       <div class="spinner"></div>
@@ -276,6 +282,8 @@ export default {
       selectedHostId: null,
       error: null,
       downloadingAgent: false,
+      downloadFeedback: '',
+      downloadFeedbackType: 'info',
       setores: [],
       filtroSetor: ''
     };
@@ -366,11 +374,15 @@ export default {
     },
     async baixarAgenteMsi() {
       this.downloadingAgent = true;
+      this.downloadFeedback = '';
       try {
         const controller = new SystemController();
-        await controller.baixarInstaladorMsi('agente');
+        const filename = await controller.baixarInstaladorMsi('agente');
+        this.downloadFeedback = `Download de "${filename}" iniciado.`;
+        this.downloadFeedbackType = 'success';
       } catch (e) {
-        this.error = `Não foi possível baixar o instalador do agente: ${e.message}`;
+        this.downloadFeedback = e.message || 'Não foi possível baixar o instalador do agente.';
+        this.downloadFeedbackType = 'error';
       } finally {
         this.downloadingAgent = false;
       }
@@ -751,6 +763,42 @@ export default {
   height: 100%;
   border-radius: var(--radius-pill);
   transition: width var(--transition-progress);
+}
+
+.msi-feedback-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: 12px 16px;
+  margin-bottom: var(--space-20);
+  border-radius: var(--radius-card);
+  font-size: var(--fs-sm);
+  border: 1px solid var(--border-card);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.msi-feedback-banner.success {
+  border-color: rgba(163, 230, 53, 0.45);
+  background-color: rgba(163, 230, 53, 0.08);
+  color: var(--accent-lime);
+}
+
+.msi-feedback-banner.error {
+  border-color: rgba(248, 113, 113, 0.45);
+  background-color: rgba(248, 113, 113, 0.1);
+  color: #fca5a5;
+}
+
+.msi-feedback-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
 }
 
 @media (max-width: 920px) {
