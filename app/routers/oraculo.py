@@ -313,8 +313,23 @@ async def registrar_heartbeat_instancia_remota(
 @router.get("/auditoria")
 async def auditoria_global(
     limit: int = Query(100, ge=1, le=500),
+    page: int | None = Query(None, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
     id_org: int | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(require_oraculo),
 ):
+    if page is not None:
+        total = await crud_auditoria.contar_auditoria(db, id_org=id_org)
+        total_pages = max((total + page_size - 1) // page_size, 1)
+        safe_page = min(page, total_pages)
+        offset = (safe_page - 1) * page_size
+        items = await crud_auditoria.listar_auditoria(db, id_org=id_org, limit=page_size, offset=offset)
+        return {
+            "items": items,
+            "total": total,
+            "page": safe_page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
     return await crud_auditoria.listar_auditoria(db, id_org=id_org, limit=limit)

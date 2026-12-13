@@ -191,13 +191,32 @@ async def exportar_meus_dados(
 @router.get("/auditoria")
 async def listar_logs_auditoria_org(
     limit: int = Query(100, ge=1, le=300),
+    page: int | None = Query(None, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    if current_user.papel in ("admin", "oraculo"):
-        org_scope = resolve_org_scope(current_user)
-        return await crud_auditoria.listar_auditoria(db, id_org=org_scope, limit=limit)
-    return await crud_auditoria.listar_auditoria(db, id_user=current_user.id_user, limit=limit)
+    is_admin_or_oracle = current_user.papel in ("admin", "oraculo")
+    org_scope = resolve_org_scope(current_user) if is_admin_or_oracle else None
+    user_scope = None if is_admin_or_oracle else current_user.id_user
+
+    if page is not None:
+        total = await crud_auditoria.contar_auditoria(db, id_org=org_scope, id_user=user_scope)
+        total_pages = max((total + page_size - 1) // page_size, 1)
+        safe_page = min(page, total_pages)
+        offset = (safe_page - 1) * page_size
+        items = await crud_auditoria.listar_auditoria(
+            db, id_org=org_scope, id_user=user_scope, limit=page_size, offset=offset
+        )
+        return {
+            "items": items,
+            "total": total,
+            "page": safe_page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
+
+    return await crud_auditoria.listar_auditoria(db, id_org=org_scope, id_user=user_scope, limit=limit)
 
 
 @router.delete("/minha-conta")

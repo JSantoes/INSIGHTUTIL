@@ -100,13 +100,20 @@
 
           <div class="setting-item">
             <div class="setting-info">
-              <label class="setting-label">Tema Escuro</label>
-              <span class="setting-description">Alternar entre tema escuro (Terminal Dark) e tema claro</span>
+              <label class="setting-label">Tema da Interface</label>
+              <span class="setting-description">
+                Tema ativo: <strong>{{ settings.darkTheme ? 'Tema Escuro (Terminal Dark)' : 'Tema Claro (Suavizado)' }}</strong>
+              </span>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" v-model="settings.darkTheme" @change="applyImmediateSettings(settings.darkTheme ? 'Tema escuro ativado.' : 'Tema claro ativado.')">
-              <span class="toggle-slider"></span>
-            </label>
+            <select
+              :value="settings.darkTheme ? 'dark' : 'light'"
+              class="setting-select"
+              aria-label="Tema da Interface"
+              @change="alterarTema($event.target.value)"
+            >
+              <option value="dark">{{ settings.darkTheme ? 'Tema Escuro (Ativo)' : 'Tema Escuro' }}</option>
+              <option value="light">{{ !settings.darkTheme ? 'Tema Claro (Ativo)' : 'Tema Claro' }}</option>
+            </select>
           </div>
 
           <div class="setting-item">
@@ -863,23 +870,63 @@
           </button>
         </div>
 
-        <h4 class="form-title" style="margin-bottom: 10px;">// LOGS DE AUDITORIA DE SEGURANÇA ({{ auditoriaLogs.length }})</h4>
+        <div class="audit-header-row" style="margin-bottom: 10px;">
+          <h4 class="form-title" style="margin: 0;">// LOGS DE AUDITORIA DE SEGURANÇA ({{ auditTotal }})</h4>
+          <span v-if="auditTotal > 0" class="cidr-range-meta">
+            Exibindo {{ auditRangeStart }}–{{ auditRangeEnd }} de {{ auditTotal }} · Página {{ auditPage }} de {{ auditTotalPages }}
+          </span>
+        </div>
         <div v-if="auditoriaLogs.length === 0" class="empty-inline">
           Nenhum registro de auditoria disponível.
         </div>
-        <div v-else class="setores-list">
-          <div v-for="log in auditoriaLogs" :key="log.id_log" class="setor-item">
-            <div class="setor-info">
-              <div class="setor-title-row">
-                <span class="badge info">{{ log.acao }}</span>
-                <span class="setor-desc">{{ log.usuario_email || 'Sistema' }}</span>
-                <span class="cidr-range-meta">{{ log.ip_origem || '' }}</span>
+        <template v-else>
+          <div class="setores-list">
+            <div v-for="log in auditoriaLogs" :key="log.id_log" class="setor-item">
+              <div class="setor-info">
+                <div class="setor-title-row">
+                  <span class="badge info">{{ log.acao }}</span>
+                  <span class="setor-desc">{{ log.usuario_email || 'Sistema' }}</span>
+                  <span class="cidr-range-meta">{{ log.ip_origem || '' }}</span>
+                </div>
+                <span class="setor-desc">{{ log.detalhes || '—' }}</span>
               </div>
-              <span class="setor-desc">{{ log.detalhes || '—' }}</span>
+              <span class="cidr-range-meta">{{ formatDateBr(log.criado_em) }}</span>
             </div>
-            <span class="cidr-range-meta">{{ formatDateBr(log.criado_em) }}</span>
           </div>
-        </div>
+
+          <div v-if="auditTotalPages > 1" class="pagination-bar">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="auditPage <= 1 || loadingAuditLgpd"
+              @click="irParaPaginaAuditoriaLgpd(auditPage - 1)"
+            >
+              &laquo; Anterior
+            </button>
+
+            <div class="pagination-pages">
+              <button
+                v-for="p in auditVisiblePages"
+                :key="p"
+                type="button"
+                :class="['btn', 'btn-sm', p === auditPage ? 'btn-primary' : 'btn-secondary']"
+                :disabled="loadingAuditLgpd"
+                @click="irParaPaginaAuditoriaLgpd(p)"
+              >
+                {{ p }}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="auditPage >= auditTotalPages || loadingAuditLgpd"
+              @click="irParaPaginaAuditoriaLgpd(auditPage + 1)"
+            >
+              Próxima &raquo;
+            </button>
+          </div>
+        </template>
       </div>
     </template>
   </div>
@@ -989,6 +1036,11 @@ export default {
       },
       politicaLgpd: null,
       auditoriaLogs: [],
+      auditPage: 1,
+      auditPageSize: 20,
+      auditTotal: 0,
+      auditTotalPages: 1,
+      loadingAuditLgpd: false,
       lgpdFeedback: '',
       lgpdFeedbackType: 'success'
     };
@@ -1031,6 +1083,23 @@ export default {
     },
     cidrPreviewError() {
       return this.cidrPreviewResult.error;
+    },
+    auditRangeStart() {
+      if (this.auditTotal === 0) return 0;
+      return (this.auditPage - 1) * this.auditPageSize + 1;
+    },
+    auditRangeEnd() {
+      return Math.min(this.auditPage * this.auditPageSize, this.auditTotal);
+    },
+    auditVisiblePages() {
+      const total = this.auditTotalPages;
+      const cur = this.auditPage;
+      const start = Math.max(1, cur - 2);
+      const end = Math.min(total, start + 4);
+      const adjStart = Math.max(1, end - 4);
+      const pages = [];
+      for (let i = adjStart; i <= end; i += 1) pages.push(i);
+      return pages;
     }
   },
   mounted() {
@@ -1416,21 +1485,63 @@ export default {
       }
     },
     // ====== LGPD & Privacidade ======
+    alterarTema(valor) {
+      this.settings.darkTheme = valor === 'dark';
+      this.applyImmediateSettings(
+        this.settings.darkTheme ? 'Tema Escuro (Terminal Dark) ativado.' : 'Tema Claro (Suavizado) ativado.'
+      );
+    },
+    _aplicarRespostaAuditoriaLgpd(resp) {
+      if (Array.isArray(resp)) {
+        this.auditTotal = resp.length;
+        this.auditTotalPages = Math.max(Math.ceil(resp.length / this.auditPageSize), 1);
+        this.auditPage = Math.min(this.auditPage, this.auditTotalPages);
+        const start = (this.auditPage - 1) * this.auditPageSize;
+        this.auditoriaLogs = resp.slice(start, start + this.auditPageSize);
+      } else if (resp && Array.isArray(resp.items)) {
+        this.auditoriaLogs = resp.items;
+        this.auditTotal = Number(resp.total) || 0;
+        this.auditPage = Number(resp.page) || 1;
+        this.auditTotalPages = Math.max(Number(resp.total_pages) || 1, 1);
+      } else {
+        this.auditoriaLogs = [];
+        this.auditTotal = 0;
+        this.auditTotalPages = 1;
+      }
+    },
     abrirAbaLgpd() {
       this.activeTab = 'lgpd';
+      this.auditPage = 1;
       this.carregarDadosLgpd();
     },
     async carregarDadosLgpd() {
+      this.loadingAuditLgpd = true;
       try {
         const [pol, logs] = await Promise.all([
           this.controller.getPoliticaLgpd(),
-          this.controller.getAuditoriaLgpd(60)
+          this.controller.getAuditoriaLgpd(this.auditPage, this.auditPageSize)
         ]);
         this.politicaLgpd = pol;
-        this.auditoriaLogs = Array.isArray(logs) ? logs : [];
+        this._aplicarRespostaAuditoriaLgpd(logs);
       } catch (err) {
         this.lgpdFeedback = `Erro ao carregar dados LGPD: ${err.message}`;
         this.lgpdFeedbackType = 'error';
+      } finally {
+        this.loadingAuditLgpd = false;
+      }
+    },
+    async irParaPaginaAuditoriaLgpd(pagina) {
+      const alvo = Math.max(1, Math.min(pagina, this.auditTotalPages));
+      if (alvo === this.auditPage) return;
+      this.loadingAuditLgpd = true;
+      try {
+        const logs = await this.controller.getAuditoriaLgpd(alvo, this.auditPageSize);
+        this._aplicarRespostaAuditoriaLgpd(logs);
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao paginar auditoria: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      } finally {
+        this.loadingAuditLgpd = false;
       }
     },
     async baixarMeusDadosLgpd() {
@@ -1931,5 +2042,30 @@ input:checked + .toggle-slider:before {
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
+}
+
+.audit-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pagination-pages {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
 }
 </style>

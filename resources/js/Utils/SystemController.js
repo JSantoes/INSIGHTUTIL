@@ -547,8 +547,8 @@ class SystemController {
     return await this._get('/api/v1/lgpd/meus-dados');
   }
 
-  async getAuditoriaLgpd(limit = 60) {
-    return await this._get(`/api/v1/lgpd/auditoria?limit=${limit}`);
+  async getAuditoriaLgpd(page = 1, pageSize = 20) {
+    return await this._get(`/api/v1/lgpd/auditoria?page=${page}&page_size=${pageSize}`);
   }
 
   async anonimizarMinhaContaLgpd() {
@@ -577,8 +577,8 @@ class SystemController {
     return await this._get('/api/v1/oraculo/instancias');
   }
 
-  async getOraculoAuditoria(limit = 100) {
-    return await this._get(`/api/v1/oraculo/auditoria?limit=${limit}`);
+  async getOraculoAuditoria(page = 1, pageSize = 20) {
+    return await this._get(`/api/v1/oraculo/auditoria?page=${page}&page_size=${pageSize}`);
   }
 }
 
