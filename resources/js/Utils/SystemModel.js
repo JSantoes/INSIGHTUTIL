@@ -1,105 +1,161 @@
 // SystemModel.js - Model para representar dados do sistema
+// Adaptado para a arquitetura baseada em agentes (v0.2+).
+
 class SystemModel {
   constructor(data = {}) {
-    this.cpu = data.cpu || { percent_total: 0, percent_per_core: [] };
-    this.memory = data.memory || { total_gb: 0, used_gb: 0, available_gb: 0, percent: 0 };
-    this.disks = data.disks || [];
-    this.network = data.network || { bytes_sent_gb: 0, bytes_recv_gb: 0 };
-    this.processCount = data.processCount || 0;
+    // data = { hosts: [ { id_host, nome, ip, mac_address, ..., metricas: {...}, status } ] }
+    this.hosts = Array.isArray(data.hosts) ? data.hosts : [];
   }
 
-  // Getters para CPU
-  getCpuPercent() {
-    return this.cpu.percent_total;
-  }
-
-  getCpuCores() {
-    return this.cpu.percent_per_core;
-  }
-
-  getCpuStatus() {
-    const percent = this.getCpuPercent();
-    if (percent < 50) return 'normal';
-    if (percent < 75) return 'warning';
-    return 'critical';
-  }
-
-  // Getters para Memória
-  getMemoryPercent() {
-    return this.memory.percent;
-  }
-
-  getMemoryUsed() {
-    return this.memory.used_gb;
-  }
-
-  getMemoryTotal() {
-    return this.memory.total_gb;
-  }
-
-  getMemoryAvailable() {
-    return this.memory.available_gb;
-  }
-
-  getMemoryStatus() {
-    const percent = this.getMemoryPercent();
-    if (percent < 70) return 'normal';
-    if (percent < 85) return 'warning';
-    return 'critical';
-  }
-
-  // Getters para Disco
-  getDisks() {
-    return this.disks;
-  }
-
-  getDiskByMountpoint(mountpoint) {
-    return this.disks.find(disk => disk.mountpoint === mountpoint);
-  }
-
-  // Getters para Rede
-  getNetworkSent() {
-    return this.network.bytes_sent_gb;
-  }
-
-  getNetworkReceived() {
-    return this.network.bytes_recv_gb;
-  }
-
-  getNetworkTotal() {
-    return this.network.bytes_sent_gb + this.network.bytes_recv_gb;
-  }
-
-  // Getter para Processos
-  getProcessCount() {
-    return this.processCount;
-  }
-
-  // Método para atualizar dados
   update(data) {
-    if (data.cpu) this.cpu = data.cpu;
-    if (data.memory) this.memory = data.memory;
-    if (data.disks) this.disks = data.disks;
-    if (data.network) this.network = data.network;
-    if (data.processCount !== undefined) this.processCount = data.processCount;
+    if (Array.isArray(data?.hosts)) {
+      this.hosts = data.hosts;
+    }
   }
 
-  // Método para validar dados
+  // ====== Hosts ======
+  getHosts() {
+    return this.hosts;
+  }
+
+  getHostById(idHost) {
+    return this.hosts.find(h => String(h.id_host) === String(idHost));
+  }
+
+  getOnlineHosts() {
+    return this.hosts.filter(h => h.status === 'online');
+  }
+
+  // ====== Métricas de um host específico ======
+  getMetric(host, tipoMetrica) {
+    return host?.metricas?.[tipoMetrica] || null;
+  }
+
+  getMetricValue(host, tipoMetrica) {
+    const m = this.getMetric(host, tipoMetrica);
+    return m ? m.valor : 0;
+  }
+
+  // ====== Agregados globais (todos os hosts) ======
+  getCpuPercent(host) {
+    return this.getMetricValue(host, 'cpu_uso');
+  }
+
+  getRamPercent(host) {
+    return this.getMetricValue(host, 'ram_uso');
+  }
+
+  getDiskPercent(host) {
+    return this.getMetricValue(host, 'disco_uso');
+  }
+
+  getProcessCount(host) {
+    return this.getMetricValue(host, 'processos_total');
+  }
+
+  // ====== Status / helpers de cor ======
+  getStatusColor(status) {
+    switch (status) {
+      case 'online': return 'var(--lime-400)';
+      case 'warning': return 'var(--high-text)';
+      case 'offline': return 'var(--crit-text)';
+      default: return 'var(--text-muted)';
+    }
+  }
+
+  getStatusText(status) {
+    switch (status) {
+      case 'online': return 'Online';
+      case 'warning': return 'Inativo';
+      case 'offline': return 'Offline';
+      case 'sem_dados': return 'Sem dados';
+      default: return 'Sem dados';
+    }
+  }
+
+  // ====== Topologia / Faixas de Utilização ======
+  getUtilizationColor(percent, status = 'online') {
+    if (
+      status === 'warning' ||
+      status === 'offline' ||
+      status === 'sem_dados' ||
+      status === 'unknown' ||
+      percent === null ||
+      percent === undefined ||
+      Number.isNaN(Number(percent))
+    ) {
+      return '#64748b';
+    }
+    const valor = Number(percent);
+    if (valor < 50) return '#10b981';
+    if (valor <= 75) return '#f59e0b';
+    if (valor <= 90) return '#f97316';
+    return '#ef4444';
+  }
+
+  getUtilizationLevel(percent, status = 'online') {
+    if (
+      status === 'warning' ||
+      status === 'offline' ||
+      status === 'sem_dados' ||
+      status === 'unknown' ||
+      percent === null ||
+      percent === undefined ||
+      Number.isNaN(Number(percent))
+    ) {
+      return 'offline';
+    }
+    const valor = Number(percent);
+    if (valor < 50) return 'low';
+    if (valor <= 75) return 'medium';
+    if (valor <= 90) return 'high';
+    return 'critical';
+  }
+
+  formatBandwidth(kbps) {
+    const valor = Number(kbps) || 0;
+    if (valor >= 1000000) {
+      return `${(valor / 1000000).toFixed(2)} Gbps`;
+    }
+    if (valor >= 1000) {
+      return `${(valor / 1000).toFixed(1)} Mbps`;
+    }
+    if (valor >= 10) {
+      return `${Math.round(valor)} Kbps`;
+    }
+    return `${valor.toFixed(1)} Kbps`;
+  }
+
   isValid() {
-    return this.cpu && this.memory && this.disks && this.network && this.processCount >= 0;
+    return Array.isArray(this.hosts);
   }
 
-  // Método para obter resumo
   getSummary() {
     return {
-      cpuPercent: this.getCpuPercent(),
-      cpuStatus: this.getCpuStatus(),
-      memoryPercent: this.getMemoryPercent(),
-      memoryStatus: this.getMemoryStatus(),
-      diskCount: this.disks.length,
-      processCount: this.processCount,
-      networkTotal: this.getNetworkTotal()
+      total: this.hosts.length,
+      online: this.hosts.filter(h => h.status === 'online').length,
+      warning: this.hosts.filter(h => h.status === 'warning').length,
+      offline: this.hosts.filter(h => h.status === 'offline').length,
     };
+  }
+
+  // ====== Setores ======
+  getHostsBySetor(idSetor) {
+    if (idSetor === null) {
+      return this.hosts.filter(h => h.id_setor === null || h.id_setor === undefined);
+    }
+    return this.hosts.filter(h => h.id_setor === idSetor);
+  }
+
+  getSetoresResumo(setores) {
+    return setores.map(setor => {
+      const hostsSetor = this.getHostsBySetor(setor.id_setor);
+      return {
+        ...setor,
+        totalHosts: hostsSetor.length,
+        hostsOnline: hostsSetor.filter(h => h.status === 'online').length
+      };
+    });
   }
 }
 

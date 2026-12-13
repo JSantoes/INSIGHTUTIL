@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste de Métricas</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        pre {
+            background: #f4f4f4;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .metric-item {
+            padding: 10px;
+            background: #f9f9f9;
+            margin: 5px 0;
+            border-left: 3px solid #007bff;
+        }
+        .error {
+            color: #dc3545;
+        }
+        .success {
+            color: #28a745;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Teste de Endpoint de Métricas</h1>
+        
+        <div class="section">
+            <h2>Configuração</h2>
+            <label>
+                API URL:
+                <input type="text" id="apiUrl" value="http://localhost:8000" style="width: 300px; padding: 5px;">
+            </label>
+        </div>
+
+        <div class="section">
+            <h2>Ações</h2>
+            <button onclick="testarEndpoint()">📊 Testar Endpoint de Métricas</button>
+            <button onclick="limparResultados()">🗑️ Limpar Resultados</button>
+        </div>
+
+        <div class="section" id="resultados">
+            <p style="color: #999;">Os resultados aparecerão aqui...</p>
+        </div>
+    </div>
+
+    <script>
+        async function testarEndpoint() {
+            const apiUrl = document.getElementById('apiUrl').value;
+            const resultadosDiv = document.getElementById('resultados');
+            resultadosDiv.innerHTML = '<p>⏳ Carregando...</p>';
+
+            try {
+                const url = `${apiUrl}/api/v1/metricas/?limit=1000`;
+                console.log('Testando:', url);
+                
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    throw new Error(`Erro HTTP: ${response.status} ${response.statusText}`);
+                }
+
+                const metricas = await response.json();
+                console.log('Métricas recebidas:', metricas);
+
+                let html = '<h3 class="success">✅ Endpoint funcionando!</h3>';
+                html += `<p>Total de métricas: <strong>${metricas.length}</strong></p>`;
+
+                if (metricas.length > 0) {
+                    html += '<h4>Amostra das Métricas:</h4>';
+                    metricas.slice(0, 10).forEach((m, idx) => {
+                        html += `<div class="metric-item">
+                            <strong>[${idx + 1}]</strong> ${m.tipo_metrica} = <strong>${m.valor} ${m.unidade}</strong>
+                            <br><small>Host: ${m.id_host} | Data: ${m.data_coleta}</small>
+                        </div>`;
+                    });
+
+                    // Agrupar por tipo
+                    const porTipo = {};
+                    metricas.forEach(m => {
+                        porTipo[m.tipo_metrica] = (porTipo[m.tipo_metrica] || 0) + 1;
+                    });
+
+                    html += '<h4>Distribuição por Tipo:</h4>';
+                    html += '<pre>' + JSON.stringify(porTipo, null, 2) + '</pre>';
+
+                    html += '<h4>JSON Completo:</h4>';
+                    html += '<pre>' + JSON.stringify(metricas, null, 2) + '</pre>';
+                } else {
+                    html += '<p class="error">⚠️ Nenhuma métrica encontrada no banco</p>';
+                }
+
+                resultadosDiv.innerHTML = html;
+            } catch (error) {
+                console.error('Erro:', error);
+                resultadosDiv.innerHTML = `
+                    <h3 class="error">❌ Erro ao testar endpoint</h3>
+                    <p class="error">${error.message}</p>
+                    <details>
+                        <summary>Ver detalhes</summary>
+                        <pre>${error.stack}</pre>
+                    </details>
+                `;
+            }
+        }
+
+        function limparResultados() {
+            document.getElementById('resultados').innerHTML = '<p style="color: #999;">Os resultados aparecerão aqui...</p>';
+        }
+
+        // Testar automaticamente ao carregar
+        window.addEventListener('load', () => {
+            // Descomente se quiser testar automaticamente
+            // testarEndpoint();
+        });
+    </script>
+</body>
+</html>

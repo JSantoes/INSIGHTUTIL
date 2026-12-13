@@ -1,0 +1,68 @@
+# InsightUtil — Render Blueprint (Configurado para o Plano Gratuito / Free Tier)
+# Documentação: https://render.com/docs/blueprint-spec
+# Nota: No plano Free do Render não existe preDeployCommand, por isso as migrations
+# Alembic são executadas automaticamente na inicialização antes do Uvicorn.
+
+services:
+  - type: web
+    name: insightutil
+    runtime: python
+    plan: free
+    healthCheckPath: /api/v1/health
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt && npm ci && npm run build
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    envVars:
+      - key: ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: "3.13.6"
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: insightutil-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: AGENT_BOOTSTRAP_KEY
+        generateValue: true
+      - key: ADMIN_BOOTSTRAP_KEY
+        generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: REFRESH_TOKEN_EXPIRE_HOURS
+        value: "8"
+      # Modo Oráculo (Pré-Lançamento): altere para "false" antes do lançamento oficial público
+      - key: ENABLE_ORACLE_MODE
+        value: "true"
+      # Opcional: defina seu e-mail para garantir papel "oraculo" no cadastro
+      - key: ORACLE_EMAIL
+        sync: false
+      # Opcional: URLs diretas dos instaladores .msi hospedados (ex.: GitHub Releases)
+      - key: AGENT_MSI_DOWNLOAD_URL
+        sync: false
+      - key: SETUP_MSI_DOWNLOAD_URL
+        sync: false
+      - key: AGENT_MSI_SHA256
+        sync: false
+      - key: SETUP_MSI_SHA256
+        sync: false
+      # Conformidade LGPD e Retenção
+      - key: METRICS_RETENTION_DAYS
+        value: "90"
+      - key: AUDIT_RETENTION_DAYS
+        value: "180"
+      - key: LGPD_DPO_EMAIL
+        value: "privacidade@insightutil.local"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "10"
+
+databases:
+  - name: insightutil-db
+    plan: free
+    databaseName: insightutil
+    user: insightutil

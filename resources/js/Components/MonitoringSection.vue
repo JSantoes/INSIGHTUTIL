@@ -2,121 +2,265 @@
   <div class="monitoring-section">
     <div class="section-header">
       <div>
-        <h2 class="section-title">Monitoramento em Tempo Real</h2>
-        <p class="section-description">Acompanhe o desempenho do sistema em tempo real.</p>
+        <span class="eyebrow">// TELEMETRIA DE AGENTES</span>
+        <h2 class="section-title">Monitoramento de Agentes</h2>
+        <p class="section-description">Acompanhe em tempo real os hosts monitorados pelos agentes InsightUtil.</p>
       </div>
-      
+
       <div class="section-actions">
-        <button 
+        <div class="status-pills">
+          <span class="badge online">{{ summary.online }} online</span>
+          <span class="badge warning">{{ summary.warning }} inativos</span>
+          <span class="badge offline">{{ summary.offline }} offline</span>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="downloadingAgent"
+          title="Baixar instalador Windows (.MSI) para conectar novos hosts nesta instância"
+          @click="baixarAgenteMsi"
+        >
+          {{ downloadingAgent ? 'Baixando MSI...' : 'Baixar Agente (.MSI)' }}
+        </button>
+
+        <button
           :class="['btn', autoRefresh ? 'btn-primary' : 'btn-secondary']"
           @click="toggleAutoRefresh"
         >
-          <svg :class="['icon', { spin: autoRefresh }]" width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M1 4v6h6M23 20v-6h-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg :class="['icon', { spin: autoRefresh }]" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M1 4v6h6M23 20v-6h-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
           {{ autoRefresh ? 'Auto Refresh' : 'Manual' }}
         </button>
       </div>
     </div>
 
-    <!-- Métricas gerais -->
-    <div class="metrics-grid">
-      <MetricCard 
-        title="CPU"
-        :value="systemData.cpu.percent_total"
-        unit="%"
-        :trend="5.2"
-        icon="cpu"
-      />
-      
-      <MetricCard 
-        title="Memória RAM"
-        :value="systemData.memory.percent"
-        unit="%"
-        :trend="-2.1"
-        icon="memory"
-      />
-      
-      <MetricCard 
-        title="Processos"
-        :value="systemData.processCount"
-        unit=""
-        :trend="3.8"
-        icon="process"
-      />
-      
-      <MetricCard 
-        title="Rede - Enviado"
-        :value="systemData.network.bytes_sent_gb"
-        unit="GB"
-        :trend="12.5"
-        icon="network"
-      />
+    <!-- Feedback do download de MSI -->
+    <div v-if="downloadFeedback" :class="['msi-feedback-banner', downloadFeedbackType]">
+      <span>{{ downloadFeedback }}</span>
+      <button type="button" class="msi-feedback-close" @click="downloadFeedback = ''">&times;</button>
     </div>
 
-    <!-- Detalhes de CPU -->
-    <div class="detail-section">
-      <h3 class="detail-title">Detalhes de CPU</h3>
-      <div class="cpu-cores">
-        <div v-for="(core, index) in systemData.cpu.percent_per_core" :key="index" class="core-item">
-          <div class="core-header">
-            <span class="core-label">Core {{ index + 1 }}</span>
-            <span class="core-value">{{ core.toFixed(1) }}%</span>
-          </div>
-          <div class="progress-bar">
-            <div class="progress-fill" :style="{ width: core + '%', backgroundColor: getColorByCpuUsage(core) }"></div>
-          </div>
-        </div>
+    <!-- Estado de carregamento -->
+    <div v-if="loading" class="loading-state card">
+      <div class="spinner"></div>
+      <p>Carregando agentes...</p>
+    </div>
+
+    <!-- Estado vazio: nenhum agente registrado -->
+    <div v-else-if="hosts.length === 0" class="empty-state card">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h3>Nenhum agente registrado</h3>
+      <p>Execute o agente (<code>agenteV0.2.py</code>) nas máquinas que deseja monitorar.</p>
+    </div>
+
+    <template v-else>
+      <!-- Resumo geral -->
+      <div class="metrics-grid summary-grid">
+        <MetricCard
+          title="Agentes Ativos"
+          :value="summary.online"
+          unit=""
+          icon="process"
+        />
+        <MetricCard
+          title="Total de Hosts"
+          :value="summary.total"
+          unit=""
+          icon="cpu"
+        />
+        <MetricCard
+          title="Agentes Offline"
+          :value="summary.offline"
+          unit=""
+          icon="network"
+        />
       </div>
-    </div>
 
-    <!-- Detalhes de Memória -->
-    <div class="detail-section">
-      <h3 class="detail-title">Detalhes de Memória</h3>
-      <div class="memory-details card">
-        <div class="memory-item">
-          <span class="memory-label">Total:</span>
-          <span class="memory-value">{{ systemData.memory.total_gb }} GB</span>
+      <!-- Lista de agentes (hosts) -->
+      <div class="detail-section">
+        <div class="section-flex-header">
+          <h3 class="detail-title">// HOSTS MONITORADOS</h3>
+          <select v-model="filtroSetor" class="setting-select">
+            <option value="">Todos os setores</option>
+            <option value="sem_setor">Sem setor atribuído</option>
+            <option v-for="s in setores" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
+          </select>
         </div>
-        <div class="memory-item">
-          <span class="memory-label">Usado:</span>
-          <span class="memory-value">{{ systemData.memory.used_gb }} GB</span>
-        </div>
-        <div class="memory-item">
-          <span class="memory-label">Disponível:</span>
-          <span class="memory-value">{{ systemData.memory.available_gb }} GB</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Discos -->
-    <div class="detail-section">
-      <h3 class="detail-title">Discos</h3>
-      <div class="disks-grid">
-        <div v-for="disk in systemData.disks" :key="disk.device" class="disk-card card">
-          <div class="disk-header">
-            <h4 class="disk-name">{{ disk.device }}</h4>
-            <span class="disk-mount">{{ disk.mountpoint }}</span>
-          </div>
-          <div class="disk-usage">
-            <div class="progress-bar">
-              <div class="progress-fill" :style="{ width: disk.percent + '%', backgroundColor: getColorByDiskUsage(disk.percent) }"></div>
+        <div class="hosts-grid">
+          <div
+            v-for="host in filteredHosts"
+            :key="host.id_host"
+            :class="['host-card', 'card', { selected: selectedHostId === host.id_host }]"
+            @click="selectHost(host.id_host)"
+          >
+            <div class="host-header">
+              <div class="host-info">
+                <h4 class="host-name">{{ host.nome }}</h4>
+                <div class="host-meta">
+                  <span class="host-ip">{{ host.ip }}</span>
+                  <span v-if="host.id_setor" class="badge med host-setor-badge">{{ nomeSetor(host.id_setor) }}</span>
+                </div>
+              </div>
+              <span :class="['badge', 'host-status-badge', host.status]">
+                <span class="status-dot" :style="{ backgroundColor: statusColor(host.status) }"></span>
+                {{ statusText(host.status) }}
+              </span>
             </div>
-            <div class="disk-stats">
-              <span>{{ disk.used_gb }} GB / {{ disk.total_gb }} GB</span>
-              <span class="disk-percent">{{ disk.percent.toFixed(1) }}%</span>
+
+            <div class="host-metrics-mini">
+              <div class="mini-metric">
+                <span class="mini-label">CPU</span>
+                <span class="mini-value">{{ metricValue(host, 'cpu_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="mini-metric">
+                <span class="mini-label">RAM</span>
+                <span class="mini-value">{{ metricValue(host, 'ram_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="mini-metric">
+                <span class="mini-label">Disco</span>
+                <span class="mini-value">{{ metricValue(host, 'disco_uso').toFixed(1) }}%</span>
+              </div>
+            </div>
+
+            <div class="host-footer">
+              <span class="host-mac">MAC: {{ host.mac_address }}</span>
+              <span class="host-last-seen">{{ lastSeen(host) }}</span>
             </div>
           </div>
         </div>
       </div>
-    </div>
+
+      <!-- Detalhes do host selecionado -->
+      <div v-if="selectedHost" class="detail-section">
+        <h3 class="detail-title">// DETALHES — {{ selectedHost.nome }}</h3>
+
+        <div class="metrics-grid">
+          <MetricCard
+            title="CPU"
+            :value="metricValue(selectedHost, 'cpu_uso')"
+            unit="%"
+            icon="cpu"
+          />
+          <MetricCard
+            title="Memória RAM"
+            :value="metricValue(selectedHost, 'ram_uso')"
+            unit="%"
+            icon="memory"
+          />
+          <MetricCard
+            title="Disco"
+            :value="metricValue(selectedHost, 'disco_uso')"
+            unit="%"
+            icon="network"
+          />
+          <MetricCard
+            title="Processos"
+            :value="metricValue(selectedHost, 'processos_total')"
+            unit=""
+            icon="process"
+          />
+        </div>
+
+        <!-- Hardware do host (cadastro) -->
+        <div class="detail-section">
+          <div class="panel-header-row">
+            <span class="status-dot-glow"></span>
+            <h4 class="detail-subtitle">HARDWARE DO AGENTE</h4>
+          </div>
+          <div class="host-details panel">
+            <div class="detail-item">
+              <span class="detail-label">Sistema Operacional:</span>
+              <span class="detail-value font-mono">{{ selectedHost.sistema_operacional }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">CPU:</span>
+              <span class="detail-value font-mono">{{ selectedHost.cpu_modelo }} ({{ selectedHost.cpu_nucleos }} núcleos)</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">RAM Total:</span>
+              <span class="detail-value font-mono">{{ selectedHost.ram_total_gb }} GB</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Armazenamento Total:</span>
+              <span class="detail-value font-mono">{{ selectedHost.armazenamento_total_gb }} GB</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">MAC Address:</span>
+              <span class="detail-value font-mono">{{ selectedHost.mac_address }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">ID do Host:</span>
+              <span class="detail-value font-mono">#{{ selectedHost.id_host }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Setor:</span>
+              <div class="setor-select-wrapper">
+                <select 
+                  class="setting-select" 
+                  :value="selectedHost.id_setor || ''" 
+                  @change="atribuirSetor(selectedHost.id_host, $event.target.value)"
+                >
+                  <option value="">(Nenhum)</option>
+                  <option v-for="s in setoresAtivos" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Uso de recursos (barras) -->
+        <div class="detail-section">
+          <div class="panel-header-row">
+            <span class="status-dot-glow"></span>
+            <h4 class="detail-subtitle">USO DE RECURSOS</h4>
+          </div>
+          <div class="resource-bars panel">
+            <div class="resource-item">
+              <div class="resource-header">
+                <span class="resource-label">CPU</span>
+                <span class="resource-value">{{ metricValue(selectedHost, 'cpu_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'cpu_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'cpu_uso'), Math.max(cpuThreshold - 20, 40), cpuThreshold) }"></div>
+              </div>
+            </div>
+
+            <div class="resource-item">
+              <div class="resource-header">
+                <span class="resource-label">Memória RAM</span>
+                <span class="resource-value">{{ metricValue(selectedHost, 'ram_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'ram_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'ram_uso'), Math.max(memoryThreshold - 15, 50), memoryThreshold) }"></div>
+              </div>
+            </div>
+
+            <div class="resource-item">
+              <div class="resource-header">
+                <span class="resource-label">Disco</span>
+                <span class="resource-value">{{ metricValue(selectedHost, 'disco_uso').toFixed(1) }}%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'disco_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'disco_uso'), 70, 85) }"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script>
 import MetricCard from './MetricCard.vue';
 import SystemController from '../Utils/SystemController';
+import SystemModel from '../Utils/SystemModel';
+import { getSettings, onSettingsChanged } from '../Utils/settingsStore';
 
 export default {
   name: 'MonitoringSection',
@@ -124,45 +268,123 @@ export default {
     MetricCard
   },
   data() {
+    const cfg = getSettings();
     return {
-      autoRefresh: true,
+      autoRefresh: cfg.autoUpdate,
+      refreshIntervalMs: cfg.refreshInterval,
+      cpuThreshold: cfg.cpuThreshold,
+      memoryThreshold: cfg.memoryThreshold,
+      unsubscribeSettings: null,
       refreshInterval: null,
-      systemData: {
-        cpu: {
-          percent_total: 0,
-          percent_per_core: []
-        },
-        memory: {
-          total_gb: 0,
-          used_gb: 0,
-          available_gb: 0,
-          percent: 0
-        },
-        disks: [],
-        network: {
-          bytes_sent_gb: 0,
-          bytes_recv_gb: 0
-        },
-        processCount: 0
-      }
+      loading: true,
+      model: new SystemModel(),
+      hosts: [],
+      selectedHostId: null,
+      error: null,
+      downloadingAgent: false,
+      downloadFeedback: '',
+      downloadFeedbackType: 'info',
+      setores: [],
+      filtroSetor: ''
+    };
+  },
+  computed: {
+    summary() {
+      const total = this.hosts.length;
+      const online = this.hosts.filter(h => h.status === 'online').length;
+      const warning = this.hosts.filter(h => h.status === 'warning').length;
+      const offline = this.hosts.filter(h => h.status === 'offline' || h.status === 'unknown').length;
+      return { total, online, warning, offline };
+    },
+    setoresAtivos() {
+      return this.setores.filter(s => s.ativo);
+    },
+    filteredHosts() {
+      if (this.filtroSetor === '') return this.hosts;
+      if (this.filtroSetor === 'sem_setor') return this.hosts.filter(h => !h.id_setor);
+      return this.hosts.filter(h => h.id_setor === Number(this.filtroSetor));
+    },
+    selectedHost() {
+      return this.hosts.find(h => h.id_host === this.selectedHostId) || null;
     }
   },
   mounted() {
-    this.loadSystemData();
+    this.carregarSetores();
+    this.loadSystemData().then(() => {
+      // Seleciona automaticamente o primeiro host online (ou o primeiro disponível)
+      if (this.hosts.length > 0 && this.selectedHostId === null) {
+        const firstOnline = this.hosts.find(h => h.status === 'online');
+        this.selectedHostId = (firstOnline || this.hosts[0]).id_host;
+      }
+    });
     if (this.autoRefresh) {
       this.startAutoRefresh();
     }
+    this.unsubscribeSettings = onSettingsChanged((cfg) => {
+      this.refreshIntervalMs = cfg.refreshInterval;
+      this.cpuThreshold = cfg.cpuThreshold;
+      this.memoryThreshold = cfg.memoryThreshold;
+      this.autoRefresh = cfg.autoUpdate;
+      if (this.autoRefresh) {
+        this.startAutoRefresh();
+      } else {
+        this.stopAutoRefresh();
+      }
+    });
   },
   beforeUnmount() {
     this.stopAutoRefresh();
+    if (this.unsubscribeSettings) this.unsubscribeSettings();
   },
   methods: {
     async loadSystemData() {
       try {
         const controller = new SystemController();
-        this.systemData = await controller.getAllSystemData();
+        const data = await controller.getAllSystemData();
+        this.model.update(data);
+        this.hosts = this.model.getHosts();
+        this.error = null;
       } catch (error) {
         console.error('Erro ao carregar dados do sistema:', error);
+        this.error = 'Falha ao conectar com a API.';
+      } finally {
+        this.loading = false;
+      }
+    },
+    async carregarSetores() {
+      try {
+        const controller = new SystemController();
+        this.setores = await controller.getSetores();
+      } catch (e) {
+        console.error(e);
+      }
+    },
+    async atribuirSetor(idHost, idSetor) {
+      try {
+        const controller = new SystemController();
+        const setVal = idSetor === '' ? null : Number(idSetor);
+        await controller.atribuirSetor(idHost, setVal);
+        await this.loadSystemData();
+      } catch (e) {
+        alert('Erro ao atribuir setor: ' + e.message);
+      }
+    },
+    selectHost(idHost) {
+      this.selectedHostId = idHost;
+    },
+    async baixarAgenteMsi() {
+      this.downloadingAgent = true;
+      this.downloadFeedback = '';
+      try {
+        const controller = new SystemController();
+        const filename = await controller.baixarInstaladorMsi('agente');
+        this.downloadFeedback = `Download de "${filename}" iniciado.`;
+        this.downloadFeedbackType = 'success';
+      } catch (e) {
+        this.downloadFeedback = e.message || 'Não foi possível baixar o instalador do agente.';
+        this.downloadFeedbackType = 'error';
+      } finally {
+        this.downloadingAgent = false;
       }
     },
     toggleAutoRefresh() {
@@ -174,9 +396,10 @@ export default {
       }
     },
     startAutoRefresh() {
+      this.stopAutoRefresh();
       this.refreshInterval = setInterval(() => {
         this.loadSystemData();
-      }, 3000);
+      }, this.refreshIntervalMs || 4000);
     },
     stopAutoRefresh() {
       if (this.refreshInterval) {
@@ -184,15 +407,41 @@ export default {
         this.refreshInterval = null;
       }
     },
-    getColorByCpuUsage(percent) {
-      if (percent < 50) return 'var(--color-success)';
-      if (percent < 75) return 'var(--color-warning)';
-      return 'var(--color-danger)';
+    metricValue(host, tipoMetrica) {
+      const m = host?.metricas?.[tipoMetrica];
+      return m ? Number(m.valor) || 0 : 0;
     },
-    getColorByDiskUsage(percent) {
-      if (percent < 70) return 'var(--color-success)';
-      if (percent < 85) return 'var(--color-warning)';
-      return 'var(--color-danger)';
+    statusColor(status) {
+      return this.model.getStatusColor(status);
+    },
+    statusText(status) {
+      return this.model.getStatusText(status);
+    },
+    nomeSetor(idSetor) {
+      if (!idSetor) return null;
+      const s = this.setores.find(s => s.id_setor === idSetor);
+      return s ? s.nome : null;
+    },
+    lastSeen(host) {
+      let ts = null;
+      const metricas = host?.metricas || {};
+      for (const chave of Object.keys(metricas)) {
+        const t = metricas[chave]?.data_coleta;
+        if (t && (!ts || new Date(t) > new Date(ts))) ts = t;
+      }
+      if (!ts) return 'Sem dados';
+      const diffMs = Math.max(Date.now() - new Date(ts).getTime(), 0);
+      const sec = Math.floor(diffMs / 1000);
+      if (sec < 60) return `há ${sec}s`;
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `há ${min}min`;
+      const hr = Math.floor(min / 60);
+      return `há ${hr}h`;
+    },
+    colorByUsage(percent, warnThreshold, critThreshold) {
+      if (percent < warnThreshold) return 'var(--lime-500)';
+      if (percent < critThreshold) return 'var(--high-text)';
+      return 'var(--crit-text)';
     }
   }
 }
@@ -200,151 +449,369 @@ export default {
 
 <style scoped>
 .monitoring-section {
-  animation: fadeIn 0.3s ease-in-out;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
 }
 
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 2rem;
+  gap: var(--space-16);
+  flex-wrap: wrap;
 }
 
 .section-title {
-  font-size: 2rem;
-  font-weight: 700;
-  margin-bottom: 0.5rem;
-}
-
-.section-description {
-  color: var(--color-text-secondary);
+  margin-bottom: var(--space-4);
 }
 
 .section-actions {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-10);
+  align-items: center;
+  flex-wrap: wrap;
 }
 
-.icon {
-  margin-right: 0.5rem;
+.status-pills {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
 }
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 1.5rem;
-  margin-bottom: 2rem;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-14);
+}
+
+.summary-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Estados de carregamento e vazio */
+.loading-state,
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-32) var(--space-24);
+  text-align: center;
+  gap: var(--space-12);
+  color: var(--text-secondary);
+}
+
+.empty-state {
+  border-style: dashed;
+  opacity: 0.68;
+}
+
+.empty-state svg {
+  color: var(--text-muted);
+}
+
+.empty-state h3 {
+  font-family: var(--font-sans);
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.spinner {
+  width: var(--space-28);
+  height: var(--space-28);
+  border: 2px solid var(--border-card);
+  border-top-color: var(--lime-400);
+  border-radius: var(--radius-dot);
+  animation: spin 0.7s linear infinite;
 }
 
 .detail-section {
-  margin-bottom: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
 }
 
 .detail-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
+  font-family: var(--font-mono);
+  font-size: var(--fs-section-head);
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
 }
 
-.cpu-cores {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 1rem;
+.panel-header-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
 }
 
-.core-item {
-  padding: 1rem;
-  background-color: var(--color-bg-card);
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-border);
+.detail-subtitle {
+  font-family: var(--font-mono);
+  font-size: var(--fs-section-head);
+  font-weight: var(--fw-bold);
+  color: var(--lime-400);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
 }
 
-.core-header {
+.section-flex-header {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 0.5rem;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
 }
 
-.core-label {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
+.setting-select {
+  padding: var(--space-6) var(--space-12);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-control);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-topbar-meta);
+  outline: none;
+  transition: border-color var(--transition-fast);
 }
 
-.core-value {
-  font-weight: 600;
+.setting-select:focus {
+  border-color: var(--lime-border);
+}
+
+/* Grid de hosts */
+.hosts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-14);
+}
+
+.host-card {
+  padding: var(--space-18) var(--space-20);
+  cursor: pointer;
+  border: 1px solid var(--border-card);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.host-card:hover {
+  border-color: var(--border-card-hover);
+  background-color: var(--bg-card-hover);
+}
+
+.host-card.selected {
+  border-color: var(--lime-border);
+  border-left: 3px solid var(--lime-500);
+  background-color: var(--bg-card-hover);
+}
+
+.host-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-10);
+  margin-bottom: var(--space-14);
+}
+
+.host-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.host-name {
+  font-family: var(--font-mono);
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.host-meta {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.host-ip {
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-sub);
+  color: var(--text-secondary);
+}
+
+.host-status-badge .status-dot {
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-dot);
+}
+
+.host-status-badge.unknown {
+  background-color: var(--bg-chip);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.host-metrics-mini {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-10);
+  margin-bottom: var(--space-12);
+  padding: var(--space-10) 0;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mini-metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mini-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-label);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
+}
+
+.mini-value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.host-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-sub);
+  color: var(--text-muted);
+}
+
+/* Detalhes do host */
+.host-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-16);
+  padding: var(--space-18) var(--space-20);
+}
+
+.detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.detail-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-kpi-label);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
+}
+
+.detail-value {
+  font-size: var(--fs-body);
+  color: var(--text-primary);
+}
+
+/* Barras de recursos */
+.resource-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-18) var(--space-20);
+}
+
+.resource-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.resource-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--fs-progress-lbl);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-wide);
+}
+
+.resource-label {
+  color: var(--text-secondary);
+}
+
+.resource-value {
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
 }
 
 .progress-bar {
-  height: 8px;
-  background-color: var(--color-bg-hover);
-  border-radius: 4px;
+  height: var(--progress-height);
+  background-color: var(--bg-progress);
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  transition: width 0.3s ease;
+  border-radius: var(--radius-pill);
+  transition: width var(--transition-progress);
 }
 
-.memory-details {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1.5rem;
-}
-
-.memory-item {
+.msi-feedback-banner {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--space-12);
+  padding: 12px 16px;
+  margin-bottom: var(--space-20);
+  border-radius: var(--radius-card);
+  font-size: var(--fs-sm);
+  border: 1px solid var(--border-card);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
 }
 
-.memory-label {
-  color: var(--color-text-secondary);
+.msi-feedback-banner.success {
+  border-color: rgba(163, 230, 53, 0.45);
+  background-color: rgba(163, 230, 53, 0.08);
+  color: var(--accent-lime);
 }
 
-.memory-value {
-  font-weight: 600;
+.msi-feedback-banner.error {
+  border-color: rgba(248, 113, 113, 0.45);
+  background-color: rgba(248, 113, 113, 0.1);
+  color: #fca5a5;
 }
 
-.disks-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 1.5rem;
+.msi-feedback-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
 }
 
-.disk-card {
-  padding: 1.5rem;
+@media (max-width: 920px) {
+  .metrics-grid,
+  .summary-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
-.disk-header {
-  margin-bottom: 1rem;
-}
-
-.disk-name {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-bottom: 0.25rem;
-}
-
-.disk-mount {
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-}
-
-.disk-usage {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.disk-stats {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.875rem;
-  color: var(--color-text-secondary);
-}
-
-.disk-percent {
-  font-weight: 600;
-  color: var(--color-text-primary);
+@media (max-width: 540px) {
+  .metrics-grid,
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

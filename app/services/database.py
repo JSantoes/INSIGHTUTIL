@@ -1,65 +1,85 @@
 """
-InsightUtil — Serviço de Banco de Dados
+InsightUtil — Serviço de Banco de Dados (Async)
 
-Gerencia a engine SQLAlchemy e ciclo de vida das sessões.
-DATABASE_URL tem prioridade sobre o valor padrão definido aqui.
+Aceita tanto `postgresql+asyncpg://...` quanto URLs padrão do Render
+(`postgres://...` ou `postgresql://...`), normalizando automaticamente para asyncpg.
 """
 
+import logging
 import os
-from contextlib import contextmanager
 
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
 
-DATABASE_URL: str = os.getenv(
-    "DATABASE_URL",
-    "postgresql+psycopg2://postgres:postgres@localhost:5432/insightutil",
-)
+from app.core.runtime_paths import load_app_env
 
-engine = create_engine(
+load_app_env()
+
+logger = logging.getLogger(__name__)
+
+
+def _normalizar_database_url(raw_url: str) -> str:
+    url = (raw_url or "").strip().strip('"').strip("'")
+    if not url:
+        raise RuntimeError(
+            "DATABASE_URL não definida. Configure o arquivo .env antes de iniciar."
+        )
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://") and "+asyncpg" not in url:
+        url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+    elif url.startswith("postgresql+psycopg2://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql+psycopg2://"):]
+
+    if "asyncpg" not in url:
+        raise RuntimeError(
+            "DATABASE_URL deve usar PostgreSQL/asyncpg. "
+            "Exemplo: postgresql+asyncpg://user:senha@localhost:5432/insightutil"
+        )
+    return url
+
+
+DATABASE_URL = _normalizar_database_url(os.getenv("DATABASE_URL", ""))
+POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "8"))
+MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "16"))
+
+engine = create_async_engine(
     DATABASE_URL,
-    pool_size=5,
-    max_overflow=10,
+    echo=os.getenv("SQL_ECHO", "false").lower() == "true",
+    pool_size=POOL_SIZE,
+    max_overflow=MAX_OVERFLOW,
     pool_pre_ping=True,
     pool_recycle=1800,
-    echo=os.getenv("SQL_ECHO", "false").lower() == "true",
+    connect_args={"command_timeout": 30},
 )
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+AsyncSessionLocal = sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
 
 
-def get_db():
-    """Dependência FastAPI. Uso: db: Session = Depends(get_db)"""
-    db: Session = SessionLocal()
+async def get_db():
+    """
+    Dependência FastAPI. Commit automático ao fim do request bem-sucedido.
+    """
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+
+
+async def check_db_connection() -> bool:
+    """Verifica conectividade. Usado no lifespan do main.py."""
     try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-
-@contextmanager
-def get_db_context():
-    """Context manager para uso em scripts e tasks fora dos routers."""
-    db: Session = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()
-
-
-def check_db_connection() -> bool:
-    """Health check — usado em GET /health."""
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
         return True
-    except Exception:
+    except Exception as e:
+        logger.error("Falha no health check do banco: %s", e)
         return False
