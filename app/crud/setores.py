@@ -5,10 +5,18 @@ from app.models.models import Host, Setor
 from app.services.network_cidr import ip_pertence_ao_cidr
 
 
-async def get_setores(db: AsyncSession, ativo: bool | None = None, skip: int = 0, limit: int = 100):
+async def get_setores(
+    db: AsyncSession,
+    ativo: bool | None = None,
+    id_org: int | None = None,
+    skip: int = 0,
+    limit: int = 100,
+):
     stmt = select(Setor)
     if ativo is not None:
         stmt = stmt.where(Setor.ativo == ativo)
+    if id_org is not None:
+        stmt = stmt.where(Setor.id_org == id_org)
     stmt = stmt.order_by(Setor.nome).offset(skip).limit(limit)
     result = await db.execute(stmt)
     return result.scalars().all()
@@ -20,8 +28,10 @@ async def get_setor_by_id(db: AsyncSession, id_setor: int):
     return result.scalars().first()
 
 
-async def get_setor_by_nome(db: AsyncSession, nome: str):
-    stmt = select(Setor).where(Setor.nome == nome)
+async def get_setor_by_nome(db: AsyncSession, nome: str, id_org: int | None = None):
+    stmt = select(Setor).where(func.lower(Setor.nome) == nome.strip().lower())
+    if id_org is not None:
+        stmt = stmt.where(Setor.id_org == id_org)
     result = await db.execute(stmt)
     return result.scalars().first()
 
@@ -32,12 +42,14 @@ async def create_setor(
     descricao: str | None = None,
     cidr_block: str | None = None,
     capacidade_hosts: int | None = None,
+    id_org: int | None = None,
 ) -> Setor:
     novo_setor = Setor(
         nome=nome,
         descricao=descricao,
         cidr_block=cidr_block,
         capacidade_hosts=capacidade_hosts,
+        id_org=id_org,
     )
     db.add(novo_setor)
     await db.flush()
@@ -60,25 +72,29 @@ async def contar_hosts_ativos(db: AsyncSession, id_setor: int) -> int:
     return result.scalar() or 0
 
 
-async def contar_hosts_por_setor_mapa(db: AsyncSession) -> dict[int, int]:
+async def contar_hosts_por_setor_mapa(db: AsyncSession, id_org: int | None = None) -> dict[int, int]:
     stmt = (
         select(Host.id_setor, func.count(Host.id_host))
         .where(Host.id_setor.is_not(None))
         .group_by(Host.id_setor)
     )
+    if id_org is not None:
+        stmt = stmt.where(Host.id_org == id_org)
     result = await db.execute(stmt)
     return {row[0]: int(row[1]) for row in result.all()}
 
 
 async def sincronizar_hosts_por_cidr(db: AsyncSession, setor: Setor) -> int:
     """
-    Associa automaticamente todos os hosts cadastrados cujo IP pertence ao
-    cidr_block deste setor. Retorna a quantidade de hosts enquadrados.
+    Associa automaticamente todos os hosts da MESMA organização cujo IP pertence ao
+    cidr_block deste setor (isolamento multi-tenant garantido).
     """
     if not setor.cidr_block or not setor.ativo:
         return 0
 
     stmt = select(Host)
+    if setor.id_org is not None:
+        stmt = stmt.where(Host.id_org == setor.id_org)
     result = await db.execute(stmt)
     todos_hosts = result.scalars().all()
 

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.core.dependencies import get_current_user
+from app.core.tenant import resolve_org_scope
 from app.crud import alertas as crud_alertas
 from app.crud import hosts as crud_hosts
 from app.crud import metricas as crud_metricas
@@ -117,6 +118,7 @@ async def relatorio_infraestrutura(
     desde: datetime | None = Query(None),
     ate: datetime | None = Query(None),
     id_setor: int | None = Query(None),
+    id_org: int | None = Query(None),
     metricas: list[str] | None = Query(None),
     somente_offline: bool = Query(False),
     db: AsyncSession = Depends(get_db),
@@ -126,10 +128,11 @@ async def relatorio_infraestrutura(
     metricas_sel = _filtrar_metricas_validas(metricas)
     agora_utc = datetime.now(timezone.utc)
     agora_local = datetime.now()
+    org_scope = resolve_org_scope(current_user, id_org)
 
-    setores = await crud_setores.get_setores(db, limit=1000)
+    setores = await crud_setores.get_setores(db, id_org=org_scope, limit=1000)
     setores_map = {s.id_setor: s.nome for s in setores}
-    hosts = await crud_hosts.get_hosts(db, id_setor=id_setor, limit=1000)
+    hosts = await crud_hosts.get_hosts(db, id_setor=id_setor, id_org=org_scope, limit=1000)
     host_ids = [h.id_host for h in hosts]
 
     ws_snapshot = manager.get_active_snapshot()
@@ -173,6 +176,7 @@ async def relatorio_infraestrutura(
         db,
         id_user=current_user.id_user,
         id_setor=id_setor,
+        id_org=org_scope,
         desde=inicio,
         ate=fim,
         limit=200,
@@ -280,6 +284,7 @@ async def relatorio_rede(
     desde: datetime | None = Query(None),
     ate: datetime | None = Query(None),
     id_setor: int | None = Query(None),
+    id_org: int | None = Query(None),
     gap_segundos: int = Query(60, ge=15, le=3600),
     somente_offline: bool = Query(False),
     db: AsyncSession = Depends(get_db),
@@ -288,10 +293,11 @@ async def relatorio_rede(
     periodo_label, inicio, fim = _resolver_periodo(periodo, desde, ate)
     agora_utc = datetime.now(timezone.utc)
     agora_local = datetime.now()
+    org_scope = resolve_org_scope(current_user, id_org)
 
-    setores = await crud_setores.get_setores(db, limit=1000)
+    setores = await crud_setores.get_setores(db, id_org=org_scope, limit=1000)
     setores_map = {s.id_setor: s.nome for s in setores}
-    hosts = await crud_hosts.get_hosts(db, id_setor=id_setor, limit=1000)
+    hosts = await crud_hosts.get_hosts(db, id_setor=id_setor, id_org=org_scope, limit=1000)
     hosts_map = {h.id_host: h for h in hosts}
     host_ids = list(hosts_map.keys())
 
@@ -421,11 +427,10 @@ async def relatorio_rede(
         if not somente_offline or status_h != "online":
             hosts_rede.append(item)
 
-    dom_ativos = (
-        await db.execute(
-            select(func.count(DominioBloqueado.id_dominio)).where(DominioBloqueado.ativo.is_(True))
-        )
-    ).scalar() or 0
+    stmt_dom = select(func.count(DominioBloqueado.id_dominio)).where(DominioBloqueado.ativo.is_(True))
+    if org_scope is not None:
+        stmt_dom = stmt_dom.where(DominioBloqueado.id_org == org_scope)
+    dom_ativos = (await db.execute(stmt_dom)).scalar() or 0
 
     resumo = schemas.RelatorioRedeResumo(
         periodo=periodo_label,
@@ -458,6 +463,7 @@ async def relatorio_setores(
     desde: datetime | None = Query(None),
     ate: datetime | None = Query(None),
     id_setor: int | None = Query(None),
+    id_org: int | None = Query(None),
     metricas: list[str] | None = Query(None),
     ordenar_por: Literal["incidentes", "offline", "hosts", "nome"] = Query("incidentes"),
     db: AsyncSession = Depends(get_db),
@@ -467,12 +473,13 @@ async def relatorio_setores(
     metricas_sel = _filtrar_metricas_validas(metricas)
     agora_utc = datetime.now(timezone.utc)
     agora_local = datetime.now()
+    org_scope = resolve_org_scope(current_user, id_org)
 
-    todos_setores = await crud_setores.get_setores(db, limit=1000)
+    todos_setores = await crud_setores.get_setores(db, id_org=org_scope, limit=1000)
     if id_setor is not None:
         todos_setores = [s for s in todos_setores if s.id_setor == id_setor]
 
-    hosts = await crud_hosts.get_hosts(db, id_setor=id_setor, limit=1000)
+    hosts = await crud_hosts.get_hosts(db, id_setor=id_setor, id_org=org_scope, limit=1000)
     ws_snapshot = manager.get_active_snapshot()
     _, ultimas_ts = await _obter_ultimas_por_host_map(db)
 
@@ -497,6 +504,8 @@ async def relatorio_setores(
     )
     if id_setor is not None:
         stmt_tel = stmt_tel.where(Host.id_setor == id_setor)
+    if org_scope is not None:
+        stmt_tel = stmt_tel.where(Host.id_org == org_scope)
 
     tel_por_setor: dict[int | None, dict[str, schemas.MetricaEstatistica]] = {}
     for sid, tipo_m, media, maximo, minimo, amostras in (await db.execute(stmt_tel)).all():
@@ -514,6 +523,7 @@ async def relatorio_setores(
         db,
         id_user=current_user.id_user,
         id_setor=id_setor,
+        id_org=org_scope,
         desde=inicio,
         ate=fim,
         limit=500,

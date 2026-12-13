@@ -21,17 +21,80 @@ import json
 import socket
 import logging
 import platform
+import threading
 from pathlib import Path
 from urllib.parse import urlparse
 from dotenv import load_dotenv
+import certifi
 import psutil
 import requests
 import websocket
-import cpuinfo 
 
-raiz_projeto = Path(__file__).resolve().parents[2]
-load_dotenv(raiz_projeto / ".env")
-load_dotenv()
+try:
+    import winreg
+except ImportError:
+    winreg = None
+
+_ACTIVE_WS_LOCK = threading.Lock()
+_ACTIVE_WS = None
+
+
+def _obter_modelo_cpu() -> str:
+    """
+    Obtém o nome comercial da CPU sem spawnar subprocessos (evita fork-bomb
+    de py-cpuinfo em executáveis congelados Windows/MSI via cx_Freeze).
+    """
+    if winreg is not None:
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+            ) as key:
+                val, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+                if val and str(val).strip():
+                    return str(val).strip()[:100]
+        except OSError:
+            pass
+    try:
+        if os.path.isfile("/proc/cpuinfo"):
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("model name") and ":" in line:
+                    return line.split(":", 1)[1].strip()[:100]
+    except OSError:
+        pass
+    return (platform.processor() or platform.machine() or "CPU Desconhecida").strip()[:100]
+
+
+def encerrar_conexao_ativa() -> None:
+    """Envia aviso explícito de desconexão e fecha o WebSocket ativo imediatamente."""
+    global _ACTIVE_WS
+    with _ACTIVE_WS_LOCK:
+        ws = _ACTIVE_WS
+        _ACTIVE_WS = None
+    if ws is not None:
+        try:
+            ws.send(json.dumps({"action": "disconnect"}))
+        except Exception:
+            pass
+        try:
+            ws.close()
+        except Exception:
+            pass
+
+if getattr(sys, "frozen", False):
+    _local_app = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    AGENT_DATA_DIR = Path(os.getenv("INSIGHTUTIL_AGENT_DATA_DIR") or (Path(_local_app) / "InsightUtilAgente"))
+    AGENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    load_dotenv(AGENT_DATA_DIR / ".env", override=False, encoding="utf-8")
+    load_dotenv(Path(sys.executable).resolve().parent / ".env", override=False, encoding="utf-8")
+else:
+    raiz_projeto = Path(__file__).resolve().parents[2]
+    _override_dir = os.getenv("INSIGHTUTIL_AGENT_DATA_DIR")
+    AGENT_DATA_DIR = Path(_override_dir) if _override_dir else Path(os.path.dirname(os.path.abspath(__file__)))
+    AGENT_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    load_dotenv(raiz_projeto / ".env", override=False, encoding="utf-8")
+load_dotenv(override=False)
+
 # ==========================================
 # CONFIGURAÇÃO DE LOGS
 # ==========================================
@@ -44,18 +107,63 @@ logger = logging.getLogger(__name__)
 # ==========================================
 # CONFIGURAÇÕES BASE
 # ==========================================
-URL_BASE = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
-URL_RAIZ = URL_BASE.split("/api/v1", 1)[0]
-BOOTSTRAP_KEY = os.getenv("AGENT_BOOTSTRAP_KEY", "")
-DIRETORIO_ATUAL = os.path.dirname(os.path.abspath(__file__))
-ARQUIVO_CONFIG = os.path.join(DIRETORIO_ATUAL, "agente_config.json")
+ARQUIVO_SETTINGS = str(AGENT_DATA_DIR / "agente_settings.json")
+ARQUIVO_CONFIG = str(AGENT_DATA_DIR / "agente_config.json")
 INTERVALO_SEGUNDOS = 2
 INTERVALO_SYNC_DOMINIOS = 30
-URL_WEBSOCKET = URL_BASE.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
-URL_WEBSOCKET = f"{URL_WEBSOCKET.split('/api/v1', 1)[0]}/ws/agente"
 BACKOFF_MAXIMO_SEGUNDOS = 30
 BLOCKLIST_START = "# >>> INSIGHTUTIL-BLOCKLIST-START >>>"
 BLOCKLIST_END = "# <<< INSIGHTUTIL-BLOCKLIST-END <<<"
+
+URL_BASE = "http://localhost:8000/api/v1"
+URL_RAIZ = "http://localhost:8000"
+BOOTSTRAP_KEY = ""
+URL_WEBSOCKET = "ws://localhost:8000/ws/agente"
+
+
+def _normalizar_api_base(raw_url: str) -> str:
+    url = (raw_url or "http://localhost:8000").strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        url = f"http://{url}"
+    if not url.endswith("/api/v1"):
+        url = f"{url}/api/v1"
+    return url
+
+
+def recarregar_configuracoes(api_base_url: str | None = None, bootstrap_key: str | None = None):
+    """Recarrega URL da instância e bootstrap key (settings.json > parâmetros > env)."""
+    global URL_BASE, URL_RAIZ, BOOTSTRAP_KEY, URL_WEBSOCKET
+
+    cfg_file_url = None
+    cfg_file_key = None
+    try:
+        if os.path.exists(ARQUIVO_SETTINGS):
+            with open(ARQUIVO_SETTINGS, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                cfg_file_url = data.get("api_base_url") or data.get("server_url")
+                cfg_file_key = data.get("bootstrap_key")
+    except Exception:
+        pass
+
+    raw_url = api_base_url or cfg_file_url or os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
+    URL_BASE = _normalizar_api_base(raw_url)
+    URL_RAIZ = URL_BASE.split("/api/v1", 1)[0]
+    BOOTSTRAP_KEY = (
+        bootstrap_key
+        if bootstrap_key is not None
+        else (cfg_file_key if cfg_file_key is not None else os.getenv("AGENT_BOOTSTRAP_KEY", ""))
+    ).strip()
+    ws_base = URL_RAIZ.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+    URL_WEBSOCKET = f"{ws_base}/ws/agente"
+    return {
+        "api_base_url": URL_BASE,
+        "server_url": URL_RAIZ,
+        "bootstrap_key": BOOTSTRAP_KEY,
+        "ws_url": URL_WEBSOCKET,
+    }
+
+
+recarregar_configuracoes()
 
 
 def _caminho_arquivo_hosts():
@@ -161,7 +269,7 @@ def solicitar_nova_agent_key(id_host):
         f"{URL_RAIZ}/auth/agent-key",
         json={"id_host": id_host},
         headers=headers_bootstrap,
-        timeout=5,
+        timeout=35,
     )
     resp_key.raise_for_status()
     nova_chave = resp_key.json()["api_key"]
@@ -293,7 +401,7 @@ def aguardar_backend(timeout_total=30, intervalo=1.5):
     return False
 
 
-def auto_registrar():
+def auto_registrar(raise_on_error: bool = False):
     """
     Fase 1: Auto-Discovery e Registro do Host na API
     
@@ -304,13 +412,17 @@ def auto_registrar():
     4. Se não existe, registra como novo host
     5. Salva arquivo JSON como cache (opcional, recuperável)
     """
+    def _fail(msg: str):
+        logger.error(msg)
+        if raise_on_error:
+            raise RuntimeError(msg)
+        sys.exit(1)
+
     aguardar_backend()
     interface_name, mac_real = obter_mac_ativo_filtrado()
     
     if not mac_real:
-        logger.error("❌ CRÍTICO: Não foi possível obter MAC address válido!")
-        logger.error("   Verifique se há interface de rede ativa com tráfego.")
-        sys.exit(1)
+        _fail("Não foi possível obter MAC address válido. Verifique se há interface de rede ativa com tráfego.")
     
     logger.info(f"MAC Address obtido: {mac_real} (Interface: {interface_name})")
 
@@ -324,7 +436,7 @@ def auto_registrar():
                 f"{URL_BASE}/hosts/validar-mac",
                 params={"mac_address": mac_real},
                 headers={"X-Agent-Key": api_key},
-                timeout=5
+                timeout=35
             )
             if resp.status_code == 200:
                 host_data = resp.json()
@@ -340,9 +452,7 @@ def auto_registrar():
             api_key = ""
 
     if not BOOTSTRAP_KEY:
-        logger.error("❌ CRÍTICO: Variável AGENT_BOOTSTRAP_KEY não configurada no arquivo .env!")
-        logger.error("   Adicione AGENT_BOOTSTRAP_KEY=<chave-secreta> ao .env e reinicie o backend.")
-        sys.exit(1)
+        _fail("Chave de vínculo / AGENT_BOOTSTRAP_KEY não configurada.")
 
     try:
         logger.info("Validando host no banco com chave bootstrap...")
@@ -350,12 +460,10 @@ def auto_registrar():
             f"{URL_BASE}/hosts/validar-mac",
             params={"mac_address": mac_real},
             headers=headers_bootstrap,
-            timeout=5
+            timeout=35
         )
         if resp.status_code == 401:
-            logger.error("❌ Chave bootstrap rejeitada pelo servidor (401 Unauthorized).")
-            logger.error("   Verifique se AGENT_BOOTSTRAP_KEY no .env corresponde à carregada pelo backend.")
-            sys.exit(1)
+            _fail("Chave de vínculo / bootstrap rejeitada pelo servidor (401 Unauthorized).")
         if resp.status_code == 200:
             host_data = resp.json()
             id_host = host_data["id_host"]
@@ -364,12 +472,15 @@ def auto_registrar():
             api_key = solicitar_nova_agent_key(id_host)
             salvar_config_cache(id_host, mac_real, interface_name, api_key)
             return id_host
+    except RuntimeError:
+        raise
     except Exception as e:
         logger.warning(f"Erro ao validar no banco com bootstrap: {e}")
 
     logger.info("Host não encontrado. Registrando como novo...")
 
-    nome_comercial_cpu = cpuinfo.get_cpu_info()['brand_raw']
+    nome_comercial_cpu = _obter_modelo_cpu()
+    disco_raiz = (os.getenv("SystemDrive", "C:") + "\\") if platform.system().lower() == "windows" else "/"
 
     dados_host = {
         "nome": platform.node(),
@@ -379,7 +490,7 @@ def auto_registrar():
         "ram_total_gb": round(psutil.virtual_memory().total / (1024 ** 3)),
         "cpu_modelo": str(nome_comercial_cpu),
         "cpu_nucleos": psutil.cpu_count(logical=True),
-        "armazenamento_total_gb": round(psutil.disk_usage('/').total / (1024 ** 3)),
+        "armazenamento_total_gb": round(psutil.disk_usage(disco_raiz).total / (1024 ** 3)),
         "gpu_modelo": "N/A"
     }
 
@@ -388,7 +499,7 @@ def auto_registrar():
             f"{URL_BASE}/hosts/registrar",
             json=dados_host,
             headers=headers_bootstrap,
-            timeout=5
+            timeout=35
         )
         resposta.raise_for_status()
 
@@ -401,22 +512,23 @@ def auto_registrar():
         return novo_id
     
     except Exception as e:
-        logger.error(f"❌ Falha ao registrar na API: {e}")
-        logger.error("   Verifique se o servidor FastAPI está rodando em http://127.0.0.1:8000")
-        sys.exit(1)
+        _fail(f"Falha ao registrar na API ({URL_BASE}): {e}")
  
  
-def conectar_websocket(id_host, api_key=None):
+def conectar_websocket(id_host, api_key=None, stop_event=None):
     chave = api_key or ler_api_key_cache()
     atraso = 1
-    while True:
+    while not (stop_event and stop_event.is_set()):
         conexao = None
         try:
             if not chave:
                 chave = solicitar_nova_agent_key(id_host)
+            ws_kwargs = {"timeout": 30}
+            if URL_WEBSOCKET.startswith("wss://"):
+                ws_kwargs["sslopt"] = {"ca_certs": certifi.where()}
             conexao = websocket.create_connection(
                 f"{URL_WEBSOCKET}?id_host={id_host}",
-                timeout=10,
+                **ws_kwargs,
             )
             conexao.send(json.dumps({"auth": {"x_agent_key": chave}}))
             resposta_auth = json.loads(conexao.recv())
@@ -431,6 +543,9 @@ def conectar_websocket(id_host, api_key=None):
                         logger.warning(f"Não foi possível renovar chave imediatamente: {err_key}")
                 raise RuntimeError(msg_erro)
             logger.info(f"WebSocket conectado para o host {id_host}")
+            with _ACTIVE_WS_LOCK:
+                global _ACTIVE_WS
+                _ACTIVE_WS = conexao
             return conexao
         except (websocket.WebSocketException, OSError, ValueError, RuntimeError) as e:
             if conexao is not None:
@@ -439,13 +554,19 @@ def conectar_websocket(id_host, api_key=None):
                 except (websocket.WebSocketException, OSError):
                     pass
             logger.warning(f"Falha ao conectar WebSocket: {e}. Nova tentativa em {atraso}s")
-            time.sleep(atraso)
+            if stop_event:
+                if stop_event.wait(atraso):
+                    return None
+            else:
+                time.sleep(atraso)
             atraso = min(atraso * 2, BACKOFF_MAXIMO_SEGUNDOS)
+    return None
 
 
-def coletar_e_enviar(id_host):
+def coletar_e_enviar(id_host, stop_event=None, status_callback=None):
     """
-    Fase 2: Loop contínuo de envio de métricas
+    Fase 2: Loop contínuo de envio de métricas.
+    Aceita stop_event (threading.Event) e status_callback(dict) para uso via GUI/MSI.
     
     Nota: MAC foi validado na inicialização (auto_registrar).
     Se o agente parar e reiniciar, fará a validação novamente.
@@ -457,98 +578,133 @@ def coletar_e_enviar(id_host):
     ultimo_tempo_net = time.monotonic()
     ultimo_sync_dominios = 0.0
     ultimo_conjunto_dominios = None
+    disco_raiz = (os.getenv("SystemDrive", "C:") + "\\") if platform.system().lower() == "windows" else "/"
     
-    while True:
-        try:
-            agora_sync = time.monotonic()
-            if (agora_sync - ultimo_sync_dominios) >= INTERVALO_SYNC_DOMINIOS:
-                ultimo_conjunto_dominios = sincronizar_dominios_bloqueados(ultimo_conjunto_dominios)
-                ultimo_sync_dominios = agora_sync
+    try:
+        while not (stop_event and stop_event.is_set()):
+            try:
+                agora_sync = time.monotonic()
+                if (agora_sync - ultimo_sync_dominios) >= INTERVALO_SYNC_DOMINIOS:
+                    ultimo_conjunto_dominios = sincronizar_dominios_bloqueados(ultimo_conjunto_dominios)
+                    ultimo_sync_dominios = agora_sync
 
-            # ========== COLETA MÉTRICAS ==========
-            cpu_percentual = psutil.cpu_percent(interval=1)
-            ram = psutil.virtual_memory()
-            disco = psutil.disk_usage('/')
-            total_processos = len(psutil.pids())
+                # ========== COLETA MÉTRICAS ==========
+                cpu_percentual = psutil.cpu_percent(interval=1)
+                ram = psutil.virtual_memory()
+                disco = psutil.disk_usage(disco_raiz)
+                total_processos = len(psutil.pids())
 
-            # Taxa de transferência de rede (download e upload em kbps)
-            net_io_atual = psutil.net_io_counters()
-            tempo_atual_net = time.monotonic()
-            delta_tempo = max(tempo_atual_net - ultimo_tempo_net, 0.001)
-            delta_bytes_recv = max(net_io_atual.bytes_recv - ultimo_net_io.bytes_recv, 0)
-            delta_bytes_sent = max(net_io_atual.bytes_sent - ultimo_net_io.bytes_sent, 0)
+                # Taxa de transferência de rede (download e upload em kbps)
+                net_io_atual = psutil.net_io_counters()
+                tempo_atual_net = time.monotonic()
+                delta_tempo = max(tempo_atual_net - ultimo_tempo_net, 0.001)
+                delta_bytes_recv = max(net_io_atual.bytes_recv - ultimo_net_io.bytes_recv, 0)
+                delta_bytes_sent = max(net_io_atual.bytes_sent - ultimo_net_io.bytes_sent, 0)
 
-            rede_download_kbps = round((delta_bytes_recv * 8) / (delta_tempo * 1000), 2)
-            rede_upload_kbps = round((delta_bytes_sent * 8) / (delta_tempo * 1000), 2)
+                rede_download_kbps = round((delta_bytes_recv * 8) / (delta_tempo * 1000), 2)
+                rede_upload_kbps = round((delta_bytes_sent * 8) / (delta_tempo * 1000), 2)
 
-            ultimo_net_io = net_io_atual
-            ultimo_tempo_net = tempo_atual_net
-            
-            # ========== PREPARA E ENVIA ==========
-            metricas = [
-                {
-                    "tipo_metrica": "cpu_uso",
-                    "valor": cpu_percentual,
-                    "unidade": "percentual"
-                },
-                {
-                    "tipo_metrica": "ram_uso",
-                    "valor": ram.percent,
-                    "unidade": "percentual"
-                },
-                {
-                    "tipo_metrica": "disco_uso",
-                    "valor": disco.percent,
-                    "unidade": "percentual"
-                },
-                {
-                    "tipo_metrica": "processos_total",
-                    "valor": total_processos,
-                    "unidade": "quantidade"
-                },
-                {
-                    "tipo_metrica": "rede_download",
-                    "valor": rede_download_kbps,
-                    "unidade": "kbps"
-                },
-                {
-                    "tipo_metrica": "rede_upload",
-                    "valor": rede_upload_kbps,
-                    "unidade": "kbps"
-                },
-            ]
+                ultimo_net_io = net_io_atual
+                ultimo_tempo_net = tempo_atual_net
+                
+                # ========== PREPARA E ENVIA ==========
+                metricas = [
+                    {
+                        "tipo_metrica": "cpu_uso",
+                        "valor": cpu_percentual,
+                        "unidade": "percentual"
+                    },
+                    {
+                        "tipo_metrica": "ram_uso",
+                        "valor": ram.percent,
+                        "unidade": "percentual"
+                    },
+                    {
+                        "tipo_metrica": "disco_uso",
+                        "valor": disco.percent,
+                        "unidade": "percentual"
+                    },
+                    {
+                        "tipo_metrica": "processos_total",
+                        "valor": total_processos,
+                        "unidade": "quantidade"
+                    },
+                    {
+                        "tipo_metrica": "rede_download",
+                        "valor": rede_download_kbps,
+                        "unidade": "kbps"
+                    },
+                    {
+                        "tipo_metrica": "rede_upload",
+                        "valor": rede_upload_kbps,
+                        "unidade": "kbps"
+                    },
+                ]
 
-            batch = {"id_host": id_host, "metricas": metricas}
-            while True:
-                if conexao is None:
-                    conexao = conectar_websocket(id_host)
-                try:
-                    conexao.send(json.dumps(batch))
-                    resposta = json.loads(conexao.recv())
-                    if resposta.get("status") != "sucesso":
-                        raise RuntimeError(resposta.get("mensagem", "Batch rejeitado"))
-                    break
-                except (websocket.WebSocketException, OSError, ValueError, RuntimeError) as e:
-                    logger.warning(f"Falha no envio do batch: {e}. Reconectando")
+                batch = {"id_host": id_host, "metricas": metricas}
+                while not (stop_event and stop_event.is_set()):
+                    if conexao is None:
+                        if status_callback:
+                            status_callback({"estado": "conectando", "id_host": id_host})
+                        conexao = conectar_websocket(id_host, stop_event=stop_event)
+                        if conexao is None:
+                            break
                     try:
-                        conexao.close()
-                    except (websocket.WebSocketException, OSError):
-                        pass
-                    conexao = None
-            
-            logger.info(
-                f"📡 CPU: {cpu_percentual:5.1f}% | "
-                f"RAM: {ram.percent:5.1f}% | "
-                f"Disco: {disco.percent:5.1f}% | "
-                f"Processos: {total_processos:4d} | "
-                f"↓ {rede_download_kbps:7.1f} kbps | "
-                f"↑ {rede_upload_kbps:7.1f} kbps"
-            )
-            
-        except Exception as e:
-            logger.error(f"❌ Erro ao enviar métricas: {e}")
+                        conexao.send(json.dumps(batch))
+                        resposta = json.loads(conexao.recv())
+                        if resposta.get("status") != "sucesso":
+                            raise RuntimeError(resposta.get("mensagem", "Batch rejeitado"))
+                        break
+                    except (websocket.WebSocketException, OSError, ValueError, RuntimeError) as e:
+                        logger.warning(f"Falha no envio do batch: {e}. Reconectando")
+                        if status_callback:
+                            status_callback({"estado": "reconectando", "id_host": id_host, "erro": str(e)})
+                        try:
+                            conexao.close()
+                        except (websocket.WebSocketException, OSError):
+                            pass
+                        conexao = None
+                        if stop_event and stop_event.wait(2):
+                            break
+                
+                if status_callback and not (stop_event and stop_event.is_set()):
+                    status_callback({
+                        "estado": "conectado",
+                        "id_host": id_host,
+                        "cpu": cpu_percentual,
+                        "ram": ram.percent,
+                        "disco": disco.percent,
+                        "processos": total_processos,
+                        "download_kbps": rede_download_kbps,
+                        "upload_kbps": rede_upload_kbps,
+                    })
 
-        time.sleep(INTERVALO_SEGUNDOS)
+                logger.info(
+                    f"📡 CPU: {cpu_percentual:5.1f}% | "
+                    f"RAM: {ram.percent:5.1f}% | "
+                    f"Disco: {disco.percent:5.1f}% | "
+                    f"Processos: {total_processos:4d} | "
+                    f"↓ {rede_download_kbps:7.1f} kbps | "
+                    f"↑ {rede_upload_kbps:7.1f} kbps"
+                )
+                
+            except Exception as e:
+                logger.error(f"❌ Erro ao enviar métricas: {e}")
+                if status_callback:
+                    status_callback({"estado": "erro", "id_host": id_host, "erro": str(e)})
+
+            if stop_event:
+                if stop_event.wait(INTERVALO_SEGUNDOS):
+                    break
+            else:
+                time.sleep(INTERVALO_SEGUNDOS)
+    finally:
+        encerrar_conexao_ativa()
+        if conexao is not None:
+            try:
+                conexao.close()
+            except Exception:
+                pass
  
  
 # ==========================================

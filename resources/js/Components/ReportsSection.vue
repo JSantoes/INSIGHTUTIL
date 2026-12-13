@@ -649,7 +649,12 @@ export default {
     },
     exportarCsv() {
       if (!this.dadosAtuais) return;
-      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      // OWASP A03: neutraliza CSV Formula Injection (=, +, -, @, tab, cr)
+      const esc = (v) => {
+        let s = String(v ?? '');
+        if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+      };
       const row = (cols) => cols.map(esc).join(';');
       const linhas = [];
       if (this.activeTab === 'infraestrutura') {

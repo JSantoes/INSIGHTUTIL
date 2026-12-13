@@ -56,9 +56,15 @@ alerta_status = PgEnum(
 def upgrade() -> None:
 
     # ------------------------------------------------------------------
-    # Extensão TimescaleDB
+    # Extensão TimescaleDB (opcional — fallback transparente para PostgreSQL padrão)
     # ------------------------------------------------------------------
-    op.execute("CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE")
+    op.execute("""
+        DO $$ BEGIN
+            CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;
+        EXCEPTION WHEN OTHERS THEN
+            RAISE NOTICE 'TimescaleDB indisponível (%). Seguindo com PostgreSQL padrão.', SQLERRM;
+        END $$
+    """)
 
     # ------------------------------------------------------------------
     # ENUMs PostgreSQL
@@ -189,30 +195,29 @@ def upgrade() -> None:
     )
 
     # ------------------------------------------------------------------
-    # TimescaleDB — hypertable + compressão + política
+    # TimescaleDB — hypertable + compressão + política (opcional)
+    # Em PostgreSQL padrão (ex.: Render Free), o bloco é ignorado sem erro.
     # ------------------------------------------------------------------
     op.execute("""
-        SELECT create_hypertable(
-            'metricas', 'data_coleta',
-            chunk_time_interval => INTERVAL '7 days',
-            if_not_exists => TRUE
-        )
-    """)
-
-    op.execute("""
-        ALTER TABLE metricas SET (
-            timescaledb.compress,
-            timescaledb.compress_segmentby = 'id_host',
-            timescaledb.compress_orderby   = 'data_coleta DESC'
-        )
-    """)
-
-    op.execute("""
-        SELECT add_compression_policy(
-            'metricas',
-            INTERVAL '7 days',
-            if_not_exists => TRUE
-        )
+        DO $$ BEGIN
+            PERFORM create_hypertable(
+                'metricas', 'data_coleta',
+                chunk_time_interval => INTERVAL '7 days',
+                if_not_exists => TRUE
+            );
+            ALTER TABLE metricas SET (
+                timescaledb.compress,
+                timescaledb.compress_segmentby = 'id_host',
+                timescaledb.compress_orderby   = 'data_coleta DESC'
+            );
+            PERFORM add_compression_policy(
+                'metricas',
+                INTERVAL '7 days',
+                if_not_exists => TRUE
+            );
+        EXCEPTION WHEN OTHERS THEN
+            RAISE NOTICE 'Hypertable/compressão TimescaleDB ignoradas (%). Tabela metricas padrão ativa.', SQLERRM;
+        END $$
     """)
 
     # ------------------------------------------------------------------

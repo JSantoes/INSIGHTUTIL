@@ -14,6 +14,7 @@ async def listar_alertas_detalhados(
     nivel: AlertaNivelEnum | None = None,
     id_host: int | None = None,
     id_setor: int | None = None,
+    id_org: int | None = None,
     desde: datetime | None = None,
     ate: datetime | None = None,
     limit: int = 100,
@@ -43,6 +44,8 @@ async def listar_alertas_detalhados(
         stmt = stmt.where(Alerta.id_host == id_host)
     if id_setor is not None:
         stmt = stmt.where(Host.id_setor == id_setor)
+    if id_org is not None:
+        stmt = stmt.where(Host.id_org == id_org)
     if desde is not None:
         stmt = stmt.where(Alerta.criado_em >= desde)
     if ate is not None:
@@ -117,8 +120,18 @@ async def marcar_alerta_lido(db: AsyncSession, id_user: int, id_alerta: int) -> 
     await db.flush()
 
 
-async def marcar_todos_ativos_lidos(db: AsyncSession, id_user: int) -> int:
-    stmt = select(Alerta.id_alerta).where(Alerta.status == AlertaStatusEnum.ativo)
+async def marcar_todos_ativos_lidos(
+    db: AsyncSession,
+    id_user: int,
+    id_org: int | None = None,
+) -> int:
+    stmt = (
+        select(Alerta.id_alerta)
+        .join(Host, Host.id_host == Alerta.id_host)
+        .where(Alerta.status == AlertaStatusEnum.ativo)
+    )
+    if id_org is not None:
+        stmt = stmt.where(Host.id_org == id_org)
     ids = (await db.execute(stmt)).scalars().all()
     for id_alerta in ids:
         await marcar_alerta_lido(db, id_user, id_alerta)

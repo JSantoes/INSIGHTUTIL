@@ -41,6 +41,37 @@
         <strong class="tab-title">Bloqueio de Domínios ({{ dominios.length }})</strong>
         <span class="tab-desc">Bloqueio global ou por setor sincronizado com agentes.</span>
       </button>
+
+      <button
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'instaladores' }]"
+        @click="abrirAbaInstaladores"
+      >
+        <span class="tab-code">// WINDOWS MSI</span>
+        <strong class="tab-title">Instaladores (.MSI)</strong>
+        <span class="tab-desc">Baixe o Agente para hosts ou o Setup de nova instância.</span>
+      </button>
+
+      <button
+        v-if="podeGerenciarUsuarios"
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'equipe' }]"
+        @click="abrirAbaEquipe"
+      >
+        <span class="tab-code">// TUTELA &amp; ACESSO</span>
+        <strong class="tab-title">Usuários &amp; Equipe ({{ usuarios.length }})</strong>
+        <span class="tab-desc">Crie sub-usuários e gerencie a chave de vínculo de agentes.</span>
+      </button>
+
+      <button
+        type="button"
+        :class="['settings-tab card', { active: activeTab === 'lgpd' }]"
+        @click="abrirAbaLgpd"
+      >
+        <span class="tab-code">// COMPLIANCE</span>
+        <strong class="tab-title">Privacidade &amp; LGPD</strong>
+        <span class="tab-desc">Direitos Art. 18, portabilidade JSON, auditoria e sessões.</span>
+      </button>
     </div>
 
     <!-- ================================================================= -->
@@ -69,13 +100,22 @@
 
           <div class="setting-item">
             <div class="setting-info">
-              <label class="setting-label">Tema Escuro</label>
-              <span class="setting-description">Alternar entre tema escuro (Terminal Dark) e tema claro</span>
+              <label class="setting-label">{{ settings.darkTheme ? 'Tema Escuro' : 'Tema Claro' }}</label>
+              <span class="setting-description">
+                Tema ativo: <strong>{{ settings.darkTheme ? 'Tema Escuro (Terminal Dark)' : 'Tema Claro (Suavizado)' }}</strong>
+              </span>
             </div>
-            <label class="toggle-switch">
-              <input type="checkbox" v-model="settings.darkTheme" @change="applyImmediateSettings(settings.darkTheme ? 'Tema escuro ativado.' : 'Tema claro ativado.')">
-              <span class="toggle-slider"></span>
-            </label>
+            <div class="theme-toggle-control">
+              <span class="theme-status-label">{{ settings.darkTheme ? 'Escuro' : 'Claro' }}</span>
+              <label class="toggle-switch">
+                <input
+                  type="checkbox"
+                  v-model="settings.darkTheme"
+                  @change="applyImmediateSettings(settings.darkTheme ? 'Tema Escuro (Terminal Dark) ativado.' : 'Tema Claro (Suavizado) ativado.')"
+                >
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
           </div>
 
           <div class="setting-item">
@@ -529,6 +569,368 @@
         </div>
       </div>
     </template>
+
+    <!-- ================================================================= -->
+    <!-- ABA 4: DOWNLOAD DE INSTALADORES WINDOWS (.MSI)                    -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'instaladores'">
+      <div class="settings-card card">
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// INSTALADORES WINDOWS (.MSI)</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarInstaladores">
+            Atualizar Status
+          </button>
+        </div>
+
+        <p class="section-description blocklist-intro">
+          Baixe o instalador do Agente para conectar novos computadores à sua instância em tempo real,
+          ou o instalador completo do InsightUtil para implantar uma nova instância em outro dispositivo.
+        </p>
+
+        <div v-if="downloadFeedback" :class="['feedback-box', downloadFeedbackType]" style="margin-bottom: 14px;">
+          {{ downloadFeedback }}
+        </div>
+
+        <!-- Dados de conexão desta instância -->
+        <div v-if="instaladoresInfo" class="cidr-preview-box" style="margin-bottom: 16px;">
+          <div class="cidr-preview-title">// DADOS PARA CONECTAR AGENTES NESTA INSTÂNCIA</div>
+          <div class="cidr-preview-grid">
+            <div>
+              <span class="cp-k">URL da Instância</span>
+              <strong class="cp-v accent">{{ instaladoresInfo.instancia_url }}</strong>
+              <div style="margin-top: 6px;">
+                <button type="button" class="btn btn-secondary btn-sm" @click="copiarTexto(instaladoresInfo.instancia_url, 'URL da instância')">
+                  Copiar URL
+                </button>
+              </div>
+            </div>
+            <div>
+              <span class="cp-k">Chave de Vínculo de Agentes (Sua Tutela / Organização)</span>
+              <strong v-if="ultimaChaveOrg" class="cp-v accent">{{ ultimaChaveOrg }}</strong>
+              <strong v-else class="cp-v">
+                {{
+                  instaladoresInfo.enrollment_key_prefix
+                    ? `Ativa (${instaladoresInfo.enrollment_key_prefix})`
+                    : (instaladoresInfo.bootstrap_key ? 'Chave Global Configurada' : 'Clique abaixo para gerar sua chave')
+                }}
+              </strong>
+              <div class="form-actions" style="margin-top: 6px;">
+                <button
+                  v-if="ultimaChaveOrg"
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  @click="copiarTexto(ultimaChaveOrg, 'Chave de Vínculo da Organização')"
+                >
+                  Copiar Chave
+                </button>
+                <button
+                  v-if="instaladoresInfo.pode_gerar_chave_org"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  :disabled="rotacionandoChave"
+                  @click="rotacionarChaveOrg"
+                >
+                  {{ rotacionandoChave ? 'Gerando...' : 'Gerar / Rotacionar Chave de Tutela' }}
+                </button>
+                <button
+                  v-if="instaladoresInfo.bootstrap_key"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  @click="copiarTexto(instaladoresInfo.bootstrap_key, 'Chave Global Bootstrap')"
+                >
+                  Copiar Chave Global
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cards de Download dos 2 MSIs -->
+        <div class="form-two-cols">
+          <div class="setor-item msi-card">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <strong class="setor-name">InsightUtil-Agente.msi</strong>
+                <span :class="['badge', instaladoresInfo?.instaladores?.agente?.disponivel ? 'online' : 'warning']">
+                  {{ instaladoresInfo?.instaladores?.agente?.disponivel ? 'Disponível' : 'Não gerado' }}
+                </span>
+              </div>
+              <span class="setor-desc">
+                Instale nos dispositivos Windows que deseja monitorar. Inclui configurador gráfico,
+                auto-inicialização com o Windows, telemetria em tempo real via WebSocket e bloqueio de domínios.
+              </span>
+              <span v-if="instaladoresInfo?.instaladores?.agente?.disponivel" class="cidr-range-meta">
+                Versão {{ instaladoresInfo.instaladores.agente.versao }} · {{ instaladoresInfo.instaladores.agente.tamanho_mb }} MB
+                <br v-if="instaladoresInfo.instaladores.agente.sha256" />
+                <span v-if="instaladoresInfo.instaladores.agente.sha256">SHA-256: {{ instaladoresInfo.instaladores.agente.sha256.slice(0, 24) }}…</span>
+              </span>
+            </div>
+            <div class="form-actions" style="margin-top: 10px;">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="!instaladoresInfo?.instaladores?.agente?.disponivel || downloadingMsi === 'agente'"
+                @click="baixarMsi('agente')"
+              >
+                {{ downloadingMsi === 'agente' ? 'Baixando...' : 'Baixar InsightUtil-Agente.msi' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="setor-item msi-card">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <strong class="setor-name">InsightUtil-Setup.msi</strong>
+                <span :class="['badge', instaladoresInfo?.instaladores?.setup?.disponivel ? 'online' : 'warning']">
+                  {{ instaladoresInfo?.instaladores?.setup?.disponivel ? 'Disponível' : 'Não gerado' }}
+                </span>
+              </div>
+              <span class="setor-desc">
+                Instalação completa de uma nova instância InsightUtil (Servidor FastAPI + Painel Web +
+                Assistente de configuração PostgreSQL, migrations e super-admin + Agente local opcional).
+              </span>
+              <span v-if="instaladoresInfo?.instaladores?.setup?.disponivel" class="cidr-range-meta">
+                Versão {{ instaladoresInfo.instaladores.setup.versao }} · {{ instaladoresInfo.instaladores.setup.tamanho_mb }} MB
+                <br v-if="instaladoresInfo.instaladores.setup.sha256" />
+                <span v-if="instaladoresInfo.instaladores.setup.sha256">SHA-256: {{ instaladoresInfo.instaladores.setup.sha256.slice(0, 24) }}…</span>
+              </span>
+            </div>
+            <div class="form-actions" style="margin-top: 10px;">
+              <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="!instaladoresInfo?.instaladores?.setup?.disponivel || downloadingMsi === 'setup'"
+                @click="baixarMsi('setup')"
+              >
+                {{ downloadingMsi === 'setup' ? 'Baixando...' : 'Baixar InsightUtil-Setup.msi' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ================================================================= -->
+    <!-- ABA 5: USUÁRIOS & EQUIPE (TUTELA DA ORGANIZAÇÃO)                  -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'equipe' && podeGerenciarUsuarios">
+      <div class="settings-card card">
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// USUÁRIOS &amp; TUTELA DA ORGANIZAÇÃO</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarEquipe">
+            Atualizar Lista
+          </button>
+        </div>
+
+        <p class="section-description blocklist-intro">
+          Crie contas para sua equipe com papéis controlados (<strong>Analista</strong> ou <strong>Operador</strong>)
+          estritamente vinculadas à sua organização. Sub-usuários nunca têm acesso a outras instâncias.
+        </p>
+
+        <div v-if="equipeFeedback" :class="['feedback-box', equipeFeedbackType]" style="margin-bottom: 12px;">
+          {{ equipeFeedback }}
+        </div>
+
+        <div v-if="minhaOrg" class="cidr-preview-box" style="margin-bottom: 16px;">
+          <div class="cidr-preview-title">// ORGANIZAÇÃO SOB SUA TUTELA</div>
+          <div class="cidr-preview-grid">
+            <div>
+              <span class="cp-k">Nome</span>
+              <strong class="cp-v accent">{{ minhaOrg.nome }}</strong>
+            </div>
+            <div>
+              <span class="cp-k">Hosts Vinculados</span>
+              <strong class="cp-v">{{ minhaOrg.total_hosts }}</strong>
+            </div>
+            <div>
+              <span class="cp-k">Usuários</span>
+              <strong class="cp-v">{{ minhaOrg.total_usuarios }}</strong>
+            </div>
+            <div>
+              <span class="cp-k">Chave de Agentes</span>
+              <strong class="cp-v">{{ minhaOrg.enrollment_key_prefix || 'Não gerada' }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="setor-form top-form" style="margin-bottom: 16px;">
+          <h4 class="form-title">// CRIAR SUB-USUÁRIO NA ORGANIZAÇÃO</h4>
+          <div class="form-two-cols">
+            <div class="form-group">
+              <label>Nome</label>
+              <input v-model="formUsuario.nome" type="text" class="setting-input full-input" placeholder="Ex.: Ana Silva" />
+            </div>
+            <div class="form-group">
+              <label>E-mail</label>
+              <input v-model="formUsuario.email" type="email" class="setting-input full-input" placeholder="ana@empresa.com" />
+            </div>
+            <div class="form-group">
+              <label>Senha inicial (mín. 8, letras + números)</label>
+              <input v-model="formUsuario.senha" type="password" class="setting-input full-input" placeholder="••••••••" />
+            </div>
+            <div class="form-group">
+              <label>Papel de Acesso</label>
+              <select v-model="formUsuario.papel" class="setting-select full-input">
+                <option value="operador">Operador (Visualização &amp; Alertas)</option>
+                <option value="analista">Analista (Setores, Domínios &amp; Limiares)</option>
+                <option value="admin">Admin da Organização</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" :disabled="savingUsuario" @click="criarUsuarioEquipe">
+              {{ savingUsuario ? 'Criando...' : 'Criar Usuário' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="usuarios.length === 0" class="empty-inline">
+          Nenhum usuário encontrado nesta organização.
+        </div>
+        <div v-else class="setores-list">
+          <div v-for="u in usuarios" :key="u.id_user" class="setor-item">
+            <div class="setor-info">
+              <div class="setor-title-row">
+                <strong class="setor-name">{{ u.nome }}</strong>
+                <span :class="['badge', u.papel === 'oraculo' ? 'warning' : u.papel === 'admin' ? 'online' : 'info']">
+                  {{ u.papel }}
+                </span>
+                <span :class="['badge', u.ativo ? 'online' : 'crit']">
+                  {{ u.ativo ? 'Ativo' : 'Inativo' }}
+                </span>
+              </div>
+              <span class="setor-desc">{{ u.email }}</span>
+            </div>
+            <div v-if="u.papel !== 'oraculo'" class="setor-actions">
+              <select
+                class="setting-select"
+                :value="u.papel"
+                @change="alterarPapelUsuario(u, $event.target.value)"
+              >
+                <option value="operador">operador</option>
+                <option value="analista">analista</option>
+                <option value="admin">admin</option>
+              </select>
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="u.ativo ? 'btn-danger' : 'btn-success'"
+                @click="toggleAtivoUsuario(u)"
+              >
+                {{ u.ativo ? 'Desativar' : 'Ativar' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ================================================================= -->
+    <!-- ABA 6: PRIVACIDADE, LGPD & AUDITORIA                              -->
+    <!-- ================================================================= -->
+    <template v-else-if="activeTab === 'lgpd'">
+      <div class="settings-card card">
+        <div class="card-top-row">
+          <h3 class="settings-card-title no-margin">// PRIVACIDADE, CONFORMIDADE LGPD &amp; SEGURANÇA</h3>
+          <button type="button" class="btn btn-secondary btn-sm" @click="carregarDadosLgpd">
+            Atualizar
+          </button>
+        </div>
+
+        <div v-if="lgpdFeedback" :class="['feedback-box', lgpdFeedbackType]" style="margin-bottom: 14px;">
+          {{ lgpdFeedback }}
+        </div>
+
+        <div v-if="politicaLgpd" class="cidr-preview-box" style="margin-bottom: 16px;">
+          <div class="cidr-preview-title">// POLÍTICA DE PRIVACIDADE — LEI Nº 13.709/2018 (v{{ politicaLgpd.versao_termos }})</div>
+          <p class="setor-desc"><strong>Encarregado (DPO):</strong> {{ politicaLgpd.encarregado_dpo }}</p>
+          <p class="setor-desc">
+            <strong>Escopo estrito de telemetria:</strong>
+            {{ politicaLgpd.dados_coletados.dados_nao_coletados[0] }}
+          </p>
+          <p class="setor-desc">
+            <strong>Retenção legal:</strong>
+            Telemetria ({{ politicaLgpd.retencao.metricas_telemetria_dias }} dias) ·
+            Logs de auditoria ({{ politicaLgpd.retencao.logs_auditoria_dias }} dias — Art. 15 do Marco Civil da Internet).
+          </p>
+        </div>
+
+        <div class="form-actions" style="margin-bottom: 18px;">
+          <button type="button" class="btn btn-primary" @click="baixarMeusDadosLgpd">
+            Exportar Meus Dados (JSON — Art. 18 LGPD)
+          </button>
+          <button type="button" class="btn btn-secondary" @click="encerrarTodasSessoes">
+            Encerrar Todas as Sessões Ativas
+          </button>
+          <button
+            v-if="userPapel !== 'oraculo'"
+            type="button"
+            class="btn btn-danger"
+            @click="solicitarAnonimizacaoConta"
+          >
+            Excluir / Anonimizar Minha Conta (Art. 18, VI)
+          </button>
+        </div>
+
+        <div class="audit-header-row" style="margin-bottom: 10px;">
+          <h4 class="form-title" style="margin: 0;">// LOGS DE AUDITORIA DE SEGURANÇA ({{ auditTotal }})</h4>
+          <span v-if="auditTotal > 0" class="cidr-range-meta">
+            Exibindo {{ auditRangeStart }}–{{ auditRangeEnd }} de {{ auditTotal }} · Página {{ auditPage }} de {{ auditTotalPages }}
+          </span>
+        </div>
+        <div v-if="auditoriaLogs.length === 0" class="empty-inline">
+          Nenhum registro de auditoria disponível.
+        </div>
+        <template v-else>
+          <div class="setores-list">
+            <div v-for="log in auditoriaLogs" :key="log.id_log" class="setor-item">
+              <div class="setor-info">
+                <div class="setor-title-row">
+                  <span class="badge info">{{ log.acao }}</span>
+                  <span class="setor-desc">{{ log.usuario_email || 'Sistema' }}</span>
+                  <span class="cidr-range-meta">{{ log.ip_origem || '' }}</span>
+                </div>
+                <span class="setor-desc">{{ log.detalhes || '—' }}</span>
+              </div>
+              <span class="cidr-range-meta">{{ formatDateBr(log.criado_em) }}</span>
+            </div>
+          </div>
+
+          <div v-if="auditTotalPages > 1" class="pagination-bar">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="auditPage <= 1 || loadingAuditLgpd"
+              @click="irParaPaginaAuditoriaLgpd(auditPage - 1)"
+            >
+              &laquo; Anterior
+            </button>
+
+            <div class="pagination-pages">
+              <button
+                v-for="p in auditVisiblePages"
+                :key="p"
+                type="button"
+                :class="['btn', 'btn-sm', p === auditPage ? 'btn-primary' : 'btn-secondary']"
+                :disabled="loadingAuditLgpd"
+                @click="irParaPaginaAuditoriaLgpd(p)"
+              >
+                {{ p }}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="auditPage >= auditTotalPages || loadingAuditLgpd"
+              @click="irParaPaginaAuditoriaLgpd(auditPage + 1)"
+            >
+              Próxima &raquo;
+            </button>
+          </div>
+        </template>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -616,13 +1018,43 @@ export default {
         dominio: '',
         id_setor: '',
         motivo: ''
-      }
+      },
+      instaladoresInfo: null,
+      downloadingMsi: '',
+      downloadFeedback: '',
+      downloadFeedbackType: 'success',
+      ultimaChaveOrg: '',
+      rotacionandoChave: false,
+      minhaOrg: null,
+      usuarios: [],
+      equipeFeedback: '',
+      equipeFeedbackType: 'success',
+      savingUsuario: false,
+      formUsuario: {
+        nome: '',
+        email: '',
+        senha: '',
+        papel: 'operador'
+      },
+      politicaLgpd: null,
+      auditoriaLogs: [],
+      auditPage: 1,
+      auditPageSize: 20,
+      auditTotal: 0,
+      auditTotalPages: 1,
+      loadingAuditLgpd: false,
+      lgpdFeedback: '',
+      lgpdFeedbackType: 'success'
     };
   },
   computed: {
     podeGerenciar() {
       const papel = (this.userPapel || '').toLowerCase();
-      return papel === 'admin' || papel === 'analista';
+      return papel === 'oraculo' || papel === 'admin' || papel === 'analista';
+    },
+    podeGerenciarUsuarios() {
+      const papel = (this.userPapel || '').toLowerCase();
+      return papel === 'oraculo' || papel === 'admin';
     },
     cidrPreviewResult() {
       if (!this.formSetor.usarCidr) return { info: null, error: '' };
@@ -653,13 +1085,40 @@ export default {
     },
     cidrPreviewError() {
       return this.cidrPreviewResult.error;
+    },
+    auditRangeStart() {
+      if (this.auditTotal === 0) return 0;
+      return (this.auditPage - 1) * this.auditPageSize + 1;
+    },
+    auditRangeEnd() {
+      return Math.min(this.auditPage * this.auditPageSize, this.auditTotal);
+    },
+    auditVisiblePages() {
+      const total = this.auditTotalPages;
+      const cur = this.auditPage;
+      const start = Math.max(1, cur - 2);
+      const end = Math.min(total, start + 4);
+      const adjStart = Math.max(1, end - 4);
+      const pages = [];
+      for (let i = adjStart; i <= end; i += 1) pages.push(i);
+      return pages;
     }
   },
   mounted() {
     this.settings = getSettings();
+    try {
+      const savedKey = sessionStorage.getItem('insightutil_new_enrollment_key');
+      if (savedKey) {
+        this.ultimaChaveOrg = savedKey;
+      }
+    } catch (_) {}
     this.carregarLimiaresBackend();
     this.carregarSetores();
     this.carregarDominios();
+    this.carregarInstaladores();
+    if (this.podeGerenciarUsuarios) {
+      this.carregarEquipe();
+    }
   },
   methods: {
     showSettingsFeedback(message, type = 'success') {
@@ -907,6 +1366,221 @@ export default {
         this.dominioFeedback = `Erro: ${err.message}`;
         this.dominioFeedbackType = 'error';
       }
+    },
+    // ====== Instaladores MSI ======
+    abrirAbaInstaladores() {
+      this.activeTab = 'instaladores';
+      this.carregarInstaladores();
+    },
+    async carregarInstaladores() {
+      try {
+        this.instaladoresInfo = await this.controller.getInstaladoresDisponiveis();
+      } catch (err) {
+        this.downloadFeedback = `Erro ao consultar instaladores: ${err.message}`;
+        this.downloadFeedbackType = 'error';
+      }
+    },
+    async baixarMsi(tipo) {
+      this.downloadingMsi = tipo;
+      this.downloadFeedback = '';
+      try {
+        const externalUrl = this.instaladoresInfo?.instaladores?.[tipo]?.external_url || null;
+        const filename = await this.controller.baixarInstaladorMsi(tipo, externalUrl);
+        this.downloadFeedback = `Download de "${filename}" iniciado.`;
+        this.downloadFeedbackType = 'success';
+      } catch (err) {
+        this.downloadFeedback = `Falha no download: ${err.message}`;
+        this.downloadFeedbackType = 'error';
+      } finally {
+        this.downloadingMsi = '';
+      }
+    },
+    async copiarTexto(texto, rotulo) {
+      try {
+        await navigator.clipboard.writeText(texto);
+        this.downloadFeedback = `${rotulo} copiado(a) para a área de transferência.`;
+        this.downloadFeedbackType = 'success';
+      } catch (_) {
+        this.downloadFeedback = `Não foi possível copiar automaticamente. Valor: ${texto}`;
+        this.downloadFeedbackType = 'error';
+      }
+    },
+    async rotacionarChaveOrg() {
+      this.rotacionandoChave = true;
+      this.downloadFeedback = '';
+      try {
+        const res = await this.controller.rotacionarChaveOrganizacao();
+        this.ultimaChaveOrg = res.enrollment_key;
+        try {
+          sessionStorage.setItem('insightutil_new_enrollment_key', res.enrollment_key);
+        } catch (_) {}
+        this.downloadFeedback = 'Nova Chave de Vínculo gerada! Copie e utilize no InsightUtil-Agente.msi para vincular hosts à sua tutela.';
+        this.downloadFeedbackType = 'success';
+        await this.carregarInstaladores();
+        if (this.podeGerenciarUsuarios) await this.carregarEquipe();
+      } catch (err) {
+        this.downloadFeedback = `Erro ao rotacionar chave: ${err.message}`;
+        this.downloadFeedbackType = 'error';
+      } finally {
+        this.rotacionandoChave = false;
+      }
+    },
+    // ====== Usuários & Equipe ======
+    abrirAbaEquipe() {
+      this.activeTab = 'equipe';
+      this.carregarEquipe();
+    },
+    async carregarEquipe() {
+      try {
+        const [org, lista] = await Promise.all([
+          this.controller.getMinhaOrganizacao(),
+          this.controller.getUsuarios()
+        ]);
+        this.minhaOrg = org;
+        this.usuarios = Array.isArray(lista) ? lista : [];
+      } catch (err) {
+        this.equipeFeedback = `Erro ao carregar equipe: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      }
+    },
+    async criarUsuarioEquipe() {
+      this.equipeFeedback = '';
+      if (!this.formUsuario.nome.trim() || !this.formUsuario.email.trim() || this.formUsuario.senha.length < 8) {
+        this.equipeFeedback = 'Preencha nome, e-mail válido e senha forte (mínimo 8 caracteres, letras e números).';
+        this.equipeFeedbackType = 'error';
+        return;
+      }
+      this.savingUsuario = true;
+      try {
+        const criado = await this.controller.criarSubUsuario(this.formUsuario);
+        this.equipeFeedback = `Usuário "${criado.nome}" (${criado.papel}) criado sob sua organização.`;
+        this.equipeFeedbackType = 'success';
+        this.formUsuario = { nome: '', email: '', senha: '', papel: 'operador' };
+        await this.carregarEquipe();
+      } catch (err) {
+        this.equipeFeedback = `Erro: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      } finally {
+        this.savingUsuario = false;
+      }
+    },
+    async alterarPapelUsuario(u, novoPapel) {
+      this.equipeFeedback = '';
+      try {
+        await this.controller.atualizarSubUsuario(u.id_user, { papel: novoPapel });
+        this.equipeFeedback = `Papel de ${u.nome} atualizado para ${novoPapel}.`;
+        this.equipeFeedbackType = 'success';
+        await this.carregarEquipe();
+      } catch (err) {
+        this.equipeFeedback = `Erro: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      }
+    },
+    async toggleAtivoUsuario(u) {
+      this.equipeFeedback = '';
+      try {
+        await this.controller.atualizarSubUsuario(u.id_user, { ativo: !u.ativo });
+        await this.carregarEquipe();
+      } catch (err) {
+        this.equipeFeedback = `Erro: ${err.message}`;
+        this.equipeFeedbackType = 'error';
+      }
+    },
+    // ====== LGPD & Privacidade ======
+    _aplicarRespostaAuditoriaLgpd(resp) {
+      if (Array.isArray(resp)) {
+        this.auditTotal = resp.length;
+        this.auditTotalPages = Math.max(Math.ceil(resp.length / this.auditPageSize), 1);
+        this.auditPage = Math.min(this.auditPage, this.auditTotalPages);
+        const start = (this.auditPage - 1) * this.auditPageSize;
+        this.auditoriaLogs = resp.slice(start, start + this.auditPageSize);
+      } else if (resp && Array.isArray(resp.items)) {
+        this.auditoriaLogs = resp.items;
+        this.auditTotal = Number(resp.total) || 0;
+        this.auditPage = Number(resp.page) || 1;
+        this.auditTotalPages = Math.max(Number(resp.total_pages) || 1, 1);
+      } else {
+        this.auditoriaLogs = [];
+        this.auditTotal = 0;
+        this.auditTotalPages = 1;
+      }
+    },
+    abrirAbaLgpd() {
+      this.activeTab = 'lgpd';
+      this.auditPage = 1;
+      this.carregarDadosLgpd();
+    },
+    async carregarDadosLgpd() {
+      this.loadingAuditLgpd = true;
+      try {
+        const [pol, logs] = await Promise.all([
+          this.controller.getPoliticaLgpd(),
+          this.controller.getAuditoriaLgpd(this.auditPage, this.auditPageSize)
+        ]);
+        this.politicaLgpd = pol;
+        this._aplicarRespostaAuditoriaLgpd(logs);
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao carregar dados LGPD: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      } finally {
+        this.loadingAuditLgpd = false;
+      }
+    },
+    async irParaPaginaAuditoriaLgpd(pagina) {
+      const alvo = Math.max(1, Math.min(pagina, this.auditTotalPages));
+      if (alvo === this.auditPage) return;
+      this.loadingAuditLgpd = true;
+      try {
+        const logs = await this.controller.getAuditoriaLgpd(alvo, this.auditPageSize);
+        this._aplicarRespostaAuditoriaLgpd(logs);
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao paginar auditoria: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      } finally {
+        this.loadingAuditLgpd = false;
+      }
+    },
+    async baixarMeusDadosLgpd() {
+      this.lgpdFeedback = '';
+      try {
+        const dados = await this.controller.exportarMeusDadosLgpd();
+        const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `insightutil-meus-dados-lgpd-${Date.now()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        this.lgpdFeedback = 'Exportação de dados pessoais concluída (Art. 18 da LGPD).';
+        this.lgpdFeedbackType = 'success';
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao exportar dados: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      }
+    },
+    async encerrarTodasSessoes() {
+      if (!confirm('Deseja encerrar todas as sessões ativas da sua conta em todos os dispositivos?')) return;
+      await auth.logoutAll();
+      this.$router.push('/login');
+    },
+    async solicitarAnonimizacaoConta() {
+      if (!confirm('ATENÇÃO (LGPD Art. 18, VI): Seus dados pessoais serão anonimizados irreversivelmente e sua conta será desativada. Deseja continuar?')) {
+        return;
+      }
+      try {
+        await this.controller.anonimizarMinhaContaLgpd();
+        await auth.logout();
+        this.$router.push('/login');
+      } catch (err) {
+        this.lgpdFeedback = `Erro ao anonimizar conta: ${err.message}`;
+        this.lgpdFeedbackType = 'error';
+      }
+    },
+    formatDateBr(iso) {
+      if (!iso) return '—';
+      return new Date(iso).toLocaleString('pt-BR');
     }
   }
 };
@@ -1357,6 +2031,57 @@ input:checked + .toggle-slider:before {
 .form-actions {
   display: flex;
   gap: var(--space-8);
+  flex-wrap: wrap;
+}
+
+.msi-card {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.theme-toggle-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+  flex-shrink: 0;
+}
+
+.theme-status-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--lime-400);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--lime-bg);
+  border: 1px solid var(--lime-border);
+}
+
+.audit-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pagination-pages {
+  display: flex;
+  gap: var(--space-6);
   flex-wrap: wrap;
 }
 </style>

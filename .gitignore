@@ -34,7 +34,12 @@ Thumbs.db
 
 # Logs
 *.log
+logs/
 
 # Build
 dist/
 build/
+*.egg-info/
+installers/build/
+installers/output/
+packaging/default_config.json

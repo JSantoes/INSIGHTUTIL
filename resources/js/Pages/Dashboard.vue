@@ -34,6 +34,7 @@ import TopologySection from '../Components/TopologySection.vue';
 import ReportsSection from '../Components/ReportsSection.vue';
 import AlertsSection from '../Components/AlertsSection.vue';
 import SettingsSection from '../Components/SettingsSection.vue';
+import OracleSection from '../Components/OracleSection.vue';
 
 export default {
   name: 'Dashboard',
@@ -44,7 +45,8 @@ export default {
     TopologySection,
     ReportsSection,
     AlertsSection,
-    SettingsSection
+    SettingsSection,
+    OracleSection
   },
   data() {
     return {
@@ -60,7 +62,8 @@ export default {
         'topology': 'TopologySection',
         'reports': 'ReportsSection',
         'alerts': 'AlertsSection',
-        'settings': 'SettingsSection'
+        'settings': 'SettingsSection',
+        'oracle': 'OracleSection'
       };
       return components[this.activeSection] || 'MonitoringSection';
     }

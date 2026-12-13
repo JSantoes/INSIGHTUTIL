@@ -4,7 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas
 from app.core.dependencies import get_current_user, require_papel
+from app.core.tenant import assert_same_org, resolve_org_scope
 from app.crud import alertas as crud_alertas
+from app.crud import hosts as crud_hosts
 from app.models.enums import AlertaNivelEnum, AlertaStatusEnum
 from app.models.models import Usuario
 from app.services.alert_engine import atualizar_limiares, obter_limiares
@@ -40,14 +42,17 @@ async def put_limiares_alertas(
 
 @router.get("/resumo", response_model=schemas.AlertaResumoResponse)
 async def resumo_alertas(
+    id_org: int | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
     """Resumo em tempo real para o sino de notificações da TopBar."""
+    org_scope = resolve_org_scope(current_user, id_org)
     ativos = await crud_alertas.listar_alertas_detalhados(
         db,
         id_user=current_user.id_user,
         status=AlertaStatusEnum.ativo,
+        id_org=org_scope,
         limit=100,
     )
     criticos = sum(1 for a in ativos if a["nivel"] == AlertaNivelEnum.critico)
@@ -71,10 +76,12 @@ async def listar_alertas(
     nivel: AlertaNivelEnum | None = Query(None),
     id_host: int | None = Query(None),
     id_setor: int | None = Query(None),
+    id_org: int | None = Query(None),
     limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
+    org_scope = resolve_org_scope(current_user, id_org)
     itens = await crud_alertas.listar_alertas_detalhados(
         db,
         id_user=current_user.id_user,
@@ -82,6 +89,7 @@ async def listar_alertas(
         nivel=nivel,
         id_host=id_host,
         id_setor=id_setor,
+        id_org=org_scope,
         limit=limit,
     )
     return [schemas.AlertaDetalhadoResponse(**a) for a in itens]
@@ -97,6 +105,9 @@ async def alterar_status_alerta(
     alerta = await crud_alertas.get_alerta_by_id(db, id_alerta)
     if not alerta:
         raise HTTPException(status_code=404, detail="Alerta não encontrado")
+    host = await crud_hosts.get_host_by_id(db, alerta.id_host)
+    if host:
+        assert_same_org(current_user, host.id_org, "Alerta")
     return await crud_alertas.atualizar_status_alerta(db, alerta, dados.status)
 
 
@@ -109,6 +120,9 @@ async def marcar_alerta_como_lido(
     alerta = await crud_alertas.get_alerta_by_id(db, id_alerta)
     if not alerta:
         raise HTTPException(status_code=404, detail="Alerta não encontrado")
+    host = await crud_hosts.get_host_by_id(db, alerta.id_host)
+    if host:
+        assert_same_org(current_user, host.id_org, "Alerta")
     await crud_alertas.marcar_alerta_lido(db, current_user.id_user, id_alerta)
     return {"status": "ok", "id_alerta": id_alerta, "lido": True}
 
@@ -118,5 +132,6 @@ async def marcar_todos_lidos(
     db: AsyncSession = Depends(get_db),
     current_user: Usuario = Depends(get_current_user),
 ):
-    qtd = await crud_alertas.marcar_todos_ativos_lidos(db, current_user.id_user)
+    org_scope = resolve_org_scope(current_user)
+    qtd = await crud_alertas.marcar_todos_ativos_lidos(db, current_user.id_user, id_org=org_scope)
     return {"status": "ok", "marcados": qtd}

@@ -121,18 +121,19 @@ class SystemController {
         const latest = await this.getLatestMetrics(host.id_host);
         const metricas = latest.metricas || {};
 
-        // Determina status do agente com base no timestamp da última métrica
-        let status = 'unknown';
-        const ts = this._ultimaColeta(metricas);
-        if (ts) {
-          const diffMs = Date.now() - new Date(ts).getTime();
-          // Agente envia a cada 4s (v0.2). Considera online se < 30s.
-          if (diffMs < 30000) status = 'online';
-          else if (diffMs < 120000) status = 'warning';
-          else status = 'offline';
+        // Prefere o status em tempo real resolvido pelo backend (considera desconexão imediata do WebSocket)
+        let status = latest.status || 'unknown';
+        if (!latest.status) {
+          const ts = this._ultimaColeta(metricas);
+          if (ts) {
+            const diffMs = Date.now() - new Date(ts).getTime();
+            if (diffMs < 15000) status = 'online';
+            else if (diffMs < 60000) status = 'warning';
+            else status = 'offline';
+          }
         }
 
-        return { ...host, metricas, status };
+        return { ...host, metricas, status, ws_conectado: Boolean(latest.ws_conectado) };
       })
     );
 
@@ -411,6 +412,173 @@ class SystemController {
 
   async getRelatorioSetores(params = {}) {
     return await this._get(`/api/v1/relatorios/setores${this._buildReportQuery(params)}`);
+  }
+
+  // =============================================================
+  // DOWNLOADS DE INSTALADORES (.MSI)
+  // =============================================================
+
+  async getInstaladoresDisponiveis() {
+    return await this._get('/api/v1/downloads/disponiveis');
+  }
+
+  async baixarInstaladorMsi(tipo = 'agente', externalUrl = null) {
+    const filename = tipo === 'setup' ? 'InsightUtil-Setup.msi' : 'InsightUtil-Agente.msi';
+    let targetExternalUrl = externalUrl;
+
+    if (!targetExternalUrl) {
+      const info = await this.getInstaladoresDisponiveis();
+      const item = info?.instaladores?.[tipo];
+      if (!item || !item.disponivel) {
+        const envVar = tipo === 'setup' ? 'SETUP_MSI_DOWNLOAD_URL' : 'AGENT_MSI_DOWNLOAD_URL';
+        throw new Error(
+          `O arquivo "${filename}" ainda não está disponível para download nesta instância. ` +
+          `Publique os MSIs (ex.: GitHub Releases) e defina ${envVar} nas variáveis de ambiente do Render.`
+        );
+      }
+      targetExternalUrl = item.external_url || null;
+    }
+
+    if (targetExternalUrl) {
+      const a = document.createElement('a');
+      a.href = targetExternalUrl;
+      a.download = filename;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return filename;
+    }
+
+    const endpoint = tipo === 'setup' ? '/api/v1/downloads/setup-msi' : '/api/v1/downloads/agente-msi';
+    const url = `${this.getApiUrl()}${endpoint}`;
+    const resp = await auth.apiFetch(url);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+    return filename;
+  }
+
+  // =============================================================
+  // USUÁRIOS, EQUIPE & CHAVE DE TUTELA DA ORGANIZAÇÃO
+  // =============================================================
+
+  async getMinhaOrganizacao() {
+    return await this._get('/api/v1/usuarios/organizacao');
+  }
+
+  async rotacionarChaveOrganizacao() {
+    const url = `${this.getApiUrl()}/api/v1/usuarios/organizacao/rotacionar-chave`;
+    const resp = await auth.apiFetch(url, { method: 'POST' });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async getUsuarios() {
+    return await this._get('/api/v1/usuarios/');
+  }
+
+  async criarSubUsuario(dados) {
+    const url = `${this.getApiUrl()}/api/v1/usuarios/`;
+    const resp = await auth.apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      const msg = Array.isArray(err.detail) ? err.detail[0]?.msg : err.detail;
+      throw new Error(msg || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  async atualizarSubUsuario(idUser, dados) {
+    const url = `${this.getApiUrl()}/api/v1/usuarios/${idUser}`;
+    const resp = await auth.apiFetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  // =============================================================
+  // LGPD & AUDITORIA
+  // =============================================================
+
+  async getPoliticaLgpd() {
+    const url = `${this.getApiUrl()}/api/v1/lgpd/politica`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  }
+
+  async registrarConsentimentoLgpd(aceito = true) {
+    const url = `${this.getApiUrl()}/api/v1/lgpd/consentimento`;
+    const resp = await auth.apiFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ aceito, versao_termos: '1.0' })
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  }
+
+  async exportarMeusDadosLgpd() {
+    return await this._get('/api/v1/lgpd/meus-dados');
+  }
+
+  async getAuditoriaLgpd(page = 1, pageSize = 20) {
+    return await this._get(`/api/v1/lgpd/auditoria?page=${page}&page_size=${pageSize}`);
+  }
+
+  async anonimizarMinhaContaLgpd() {
+    const url = `${this.getApiUrl()}/api/v1/lgpd/minha-conta`;
+    const resp = await auth.apiFetch(url, { method: 'DELETE' });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `HTTP ${resp.status}`);
+    }
+    return await resp.json();
+  }
+
+  // =============================================================
+  // MÓDULO ORÁCULO (PRÉ-LANÇAMENTO — REMOVÍVEL)
+  // =============================================================
+
+  async getOraculoStatus() {
+    try {
+      return await this._get('/api/v1/oraculo/status');
+    } catch (_) {
+      return { modulo_ativo: false, usuario_oraculo: false };
+    }
+  }
+
+  async getOraculoInstancias() {
+    return await this._get('/api/v1/oraculo/instancias');
+  }
+
+  async getOraculoAuditoria(page = 1, pageSize = 20) {
+    return await this._get(`/api/v1/oraculo/auditoria?page=${page}&page_size=${pageSize}`);
   }
 }
 
