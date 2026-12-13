@@ -111,10 +111,44 @@
                   <span v-if="host.id_setor" class="badge med host-setor-badge">{{ nomeSetor(host.id_setor) }}</span>
                 </div>
               </div>
-              <span :class="['badge', 'host-status-badge', host.status]">
-                <span class="status-dot" :style="{ backgroundColor: statusColor(host.status) }"></span>
-                {{ statusText(host.status) }}
-              </span>
+              <div class="host-header-actions" @click.stop>
+                <span :class="['badge', 'host-status-badge', host.status]">
+                  <span class="status-dot" :style="{ backgroundColor: statusColor(host.status) }"></span>
+                  {{ statusText(host.status) }}
+                </span>
+                <button
+                  type="button"
+                  :class="['sector-arrow-btn', { open: openSectorMenuHostId === host.id_host }]"
+                  title="Vincular a um setor"
+                  aria-label="Vincular a um setor"
+                  :aria-expanded="openSectorMenuHostId === host.id_host"
+                  @click="toggleCardSectorMenu(host.id_host)"
+                >
+                  <svg
+                    :class="['chevron-icon', { open: openSectorMenuHostId === host.id_host }]"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                  >
+                    <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Menu de vínculo com setor aberto pela seta ao lado do status -->
+            <div v-if="openSectorMenuHostId === host.id_host" class="card-sector-dropdown" @click.stop>
+              <label class="card-sector-label">Vincular a setor</label>
+              <select
+                class="setting-select card-sector-select"
+                :value="host.id_setor || ''"
+                :disabled="assigningHostId === host.id_host"
+                @change="atribuirSetor(host.id_host, $event.target.value)"
+              >
+                <option value="">Sem setor</option>
+                <option v-for="s in setoresAtivos" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
+              </select>
             </div>
 
             <div class="host-metrics-mini">
@@ -135,39 +169,6 @@
                 <span :class="['mini-value', { muted: !isHostOnline(host) }]">
                   {{ isHostOnline(host) ? `${metricValue(host, 'disco_uso').toFixed(1)}%` : '—' }}
                 </span>
-              </div>
-            </div>
-
-            <!-- Menu rápido de vínculo com setor diretamente no card -->
-            <div class="host-sector-bar" @click.stop>
-              <button
-                type="button"
-                class="sector-menu-trigger"
-                :aria-expanded="openSectorMenuHostId === host.id_host"
-                @click="toggleCardSectorMenu(host.id_host)"
-              >
-                <span>{{ host.id_setor ? `Setor: ${nomeSetor(host.id_setor)}` : 'Vincular a setor' }}</span>
-                <svg
-                  :class="['chevron-icon', { open: openSectorMenuHostId === host.id_host }]"
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
-                  <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </button>
-
-              <div v-if="openSectorMenuHostId === host.id_host" class="card-sector-dropdown">
-                <select
-                  class="setting-select card-sector-select"
-                  :value="host.id_setor || ''"
-                  :disabled="assigningHostId === host.id_host"
-                  @change="atribuirSetor(host.id_host, $event.target.value)"
-                >
-                  <option value="">Sem setor</option>
-                  <option v-for="s in setoresAtivos" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
-                </select>
               </div>
             </div>
 
@@ -247,17 +248,7 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">Setor:</span>
-              <div class="setor-select-wrapper">
-                <select 
-                  class="setting-select" 
-                  :value="selectedHost.id_setor || ''" 
-                  :disabled="assigningHostId === selectedHost.id_host"
-                  @change="atribuirSetor(selectedHost.id_host, $event.target.value)"
-                >
-                  <option value="">Sem setor</option>
-                  <option v-for="s in setoresAtivos" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
-                </select>
-              </div>
+              <span class="detail-value font-mono">{{ nomeSetor(selectedHost.id_setor) || 'Sem setor' }}</span>
             </div>
           </div>
         </div>
@@ -908,33 +899,32 @@ export default {
   color: var(--text-muted);
 }
 
-.host-sector-bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  padding-top: var(--space-8);
-  border-top: 1px dashed var(--border-subtle);
-}
-
-.sector-menu-trigger {
+.host-header-actions {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 6px 10px;
+  gap: var(--space-6);
+  flex-shrink: 0;
+}
+
+.sector-arrow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-panel);
   color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
   cursor: pointer;
-  transition: border-color var(--transition-fast), color var(--transition-fast);
+  transition: border-color var(--transition-fast), color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.sector-menu-trigger:hover {
+.sector-arrow-btn:hover,
+.sector-arrow-btn.open {
   border-color: var(--lime-border);
-  color: var(--text-primary);
+  background-color: var(--lime-bg);
+  color: var(--lime-400);
 }
 
 .chevron-icon {
@@ -946,7 +936,21 @@ export default {
 }
 
 .card-sector-dropdown {
-  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+}
+
+.card-sector-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }
 
 .card-sector-select {
