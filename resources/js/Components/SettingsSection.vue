@@ -100,20 +100,22 @@
 
           <div class="setting-item">
             <div class="setting-info">
-              <label class="setting-label">Tema da Interface</label>
+              <label class="setting-label">{{ settings.darkTheme ? 'Tema Escuro' : 'Tema Claro' }}</label>
               <span class="setting-description">
                 Tema ativo: <strong>{{ settings.darkTheme ? 'Tema Escuro (Terminal Dark)' : 'Tema Claro (Suavizado)' }}</strong>
               </span>
             </div>
-            <select
-              :value="settings.darkTheme ? 'dark' : 'light'"
-              class="setting-select"
-              aria-label="Tema da Interface"
-              @change="alterarTema($event.target.value)"
-            >
-              <option value="dark">{{ settings.darkTheme ? 'Tema Escuro (Ativo)' : 'Tema Escuro' }}</option>
-              <option value="light">{{ !settings.darkTheme ? 'Tema Claro (Ativo)' : 'Tema Claro' }}</option>
-            </select>
+            <div class="theme-toggle-control">
+              <span class="theme-status-label">{{ settings.darkTheme ? 'Escuro' : 'Claro' }}</span>
+              <label class="toggle-switch">
+                <input
+                  type="checkbox"
+                  v-model="settings.darkTheme"
+                  @change="applyImmediateSettings(settings.darkTheme ? 'Tema Escuro (Terminal Dark) ativado.' : 'Tema Claro (Suavizado) ativado.')"
+                >
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
           </div>
 
           <div class="setting-item">
@@ -1485,12 +1487,6 @@ export default {
       }
     },
     // ====== LGPD & Privacidade ======
-    alterarTema(valor) {
-      this.settings.darkTheme = valor === 'dark';
-      this.applyImmediateSettings(
-        this.settings.darkTheme ? 'Tema Escuro (Terminal Dark) ativado.' : 'Tema Claro (Suavizado) ativado.'
-      );
-    },
     _aplicarRespostaAuditoriaLgpd(resp) {
       if (Array.isArray(resp)) {
         this.auditTotal = resp.length;
@@ -2042,6 +2038,26 @@ input:checked + .toggle-slider:before {
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
+}
+
+.theme-toggle-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+  flex-shrink: 0;
+}
+
+.theme-status-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--lime-400);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--lime-bg);
+  border: 1px solid var(--lime-border);
 }
 
 .audit-header-row {
