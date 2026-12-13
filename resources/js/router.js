@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import Dashboard from './Pages/Dashboard.vue';
 import Login from './Pages/Login.vue';
 import NotFound from './Pages/NotFound.vue';
-import { isAuthenticated } from './Utils/auth';
+import { isAuthenticated, restoreSession } from './Utils/auth';
 
 const routes = [
   {
@@ -27,9 +27,19 @@ const router = createRouter({
   routes
 });
 
-router.beforeEach((to) => {
-  if (to.path !== '/login' && !isAuthenticated()) {
-    return '/login';
+router.beforeEach(async (to) => {
+  if (to.path === '/login') {
+    if (isAuthenticated() || await restoreSession()) {
+      return '/';
+    }
+    return;
+  }
+
+  if (!isAuthenticated()) {
+    const restored = await restoreSession();
+    if (!restored) {
+      return '/login';
+    }
   }
 });
 

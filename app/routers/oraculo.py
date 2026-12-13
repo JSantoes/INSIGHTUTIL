@@ -131,13 +131,15 @@ async def listar_instancias_globais(
         ws_meta = ws_snapshot.get(h.id_host)
         ws_on = ws_meta is not None
         last_seen = ws_meta["last_seen"] if ws_meta and ws_meta.get("last_seen") else db_last_seen.get(h.id_host)
-        diff = _segundos_desde(last_seen, agora_utc, agora_local)
-
-        if ws_on or (diff is not None and diff < 30):
-            st = "online"
+        st, _ = manager.resolve_host_status(
+            h.id_host,
+            last_seen=last_seen,
+            agora_utc=agora_utc,
+            agora_local=agora_local,
+        )
+        if st == "online":
             global_online += 1
-        elif diff is not None and diff < 120:
-            st = "warning"
+        elif st == "warning":
             global_warning += 1
         else:
             st = "offline"

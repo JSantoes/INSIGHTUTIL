@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from starlette.websockets import WebSocketState
@@ -44,9 +45,9 @@ async def receber_metricas(websocket: WebSocket):
     await manager.connect(host_id, websocket)
     try:
         try:
-            primeiro_frame = await websocket.receive_json()
-        except ValueError:
-            await _send_json_safe(websocket, {"status": "erro", "mensagem": "Frame de autenticação inválido"})
+            primeiro_frame = await asyncio.wait_for(websocket.receive_json(), timeout=15.0)
+        except (ValueError, asyncio.TimeoutError):
+            await _send_json_safe(websocket, {"status": "erro", "mensagem": "Frame de autenticação inválido ou expirado"})
             await _close_safe(websocket, code=1008, reason="Frame de autenticação inválido")
             return
 
@@ -73,8 +74,22 @@ async def receber_metricas(websocket: WebSocket):
 
         while True:
             try:
-                batch = schemas.MetricaBatch.model_validate(await websocket.receive_json())
-            except (ValidationError, ValueError):
+                raw_frame = await asyncio.wait_for(websocket.receive_json(), timeout=15.0)
+            except asyncio.TimeoutError:
+                await _close_safe(websocket, code=1001, reason="Timeout de telemetria do agente")
+                break
+            except ValueError:
+                if not await _send_json_safe(websocket, {"status": "erro", "mensagem": "Batch inválido"}):
+                    break
+                continue
+
+            if isinstance(raw_frame, dict) and raw_frame.get("action") == "disconnect":
+                await _close_safe(websocket, code=1000, reason="Desconectado pelo agente")
+                break
+
+            try:
+                batch = schemas.MetricaBatch.model_validate(raw_frame)
+            except ValidationError:
                 if not await _send_json_safe(websocket, {"status": "erro", "mensagem": "Batch inválido"}):
                     break
                 continue

@@ -88,7 +88,6 @@ build_exe_options = {
         "websocket",
         "psutil",
         "requests",
-        "cpuinfo",
         "tkinter",
         "urllib3",
         "certifi",

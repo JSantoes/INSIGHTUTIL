@@ -21,6 +21,7 @@ import json
 import socket
 import logging
 import platform
+import threading
 from pathlib import Path
 from urllib.parse import urlparse
 from dotenv import load_dotenv
@@ -28,7 +29,57 @@ import certifi
 import psutil
 import requests
 import websocket
-import cpuinfo 
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
+
+_ACTIVE_WS_LOCK = threading.Lock()
+_ACTIVE_WS = None
+
+
+def _obter_modelo_cpu() -> str:
+    """
+    Obtém o nome comercial da CPU sem spawnar subprocessos (evita fork-bomb
+    de py-cpuinfo em executáveis congelados Windows/MSI via cx_Freeze).
+    """
+    if winreg is not None:
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+            ) as key:
+                val, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+                if val and str(val).strip():
+                    return str(val).strip()[:100]
+        except OSError:
+            pass
+    try:
+        if os.path.isfile("/proc/cpuinfo"):
+            for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.lower().startswith("model name") and ":" in line:
+                    return line.split(":", 1)[1].strip()[:100]
+    except OSError:
+        pass
+    return (platform.processor() or platform.machine() or "CPU Desconhecida").strip()[:100]
+
+
+def encerrar_conexao_ativa() -> None:
+    """Envia aviso explícito de desconexão e fecha o WebSocket ativo imediatamente."""
+    global _ACTIVE_WS
+    with _ACTIVE_WS_LOCK:
+        ws = _ACTIVE_WS
+        _ACTIVE_WS = None
+    if ws is not None:
+        try:
+            ws.send(json.dumps({"action": "disconnect"}))
+        except Exception:
+            pass
+        try:
+            ws.close()
+        except Exception:
+            pass
 
 if getattr(sys, "frozen", False):
     _local_app = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
@@ -428,7 +479,7 @@ def auto_registrar(raise_on_error: bool = False):
 
     logger.info("Host não encontrado. Registrando como novo...")
 
-    nome_comercial_cpu = cpuinfo.get_cpu_info()['brand_raw']
+    nome_comercial_cpu = _obter_modelo_cpu()
     disco_raiz = (os.getenv("SystemDrive", "C:") + "\\") if platform.system().lower() == "windows" else "/"
 
     dados_host = {
@@ -492,6 +543,9 @@ def conectar_websocket(id_host, api_key=None, stop_event=None):
                         logger.warning(f"Não foi possível renovar chave imediatamente: {err_key}")
                 raise RuntimeError(msg_erro)
             logger.info(f"WebSocket conectado para o host {id_host}")
+            with _ACTIVE_WS_LOCK:
+                global _ACTIVE_WS
+                _ACTIVE_WS = conexao
             return conexao
         except (websocket.WebSocketException, OSError, ValueError, RuntimeError) as e:
             if conexao is not None:
@@ -645,6 +699,7 @@ def coletar_e_enviar(id_host, stop_event=None, status_callback=None):
             else:
                 time.sleep(INTERVALO_SEGUNDOS)
     finally:
+        encerrar_conexao_ativa()
         if conexao is not None:
             try:
                 conexao.close()

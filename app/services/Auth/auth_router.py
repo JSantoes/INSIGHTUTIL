@@ -143,9 +143,23 @@ def _set_refresh_cookie(response: Response, refresh_token: str, request: Request
         httponly=True,
         samesite="lax",
         secure=_is_cookie_secure(request),
-        path="/auth/refresh",
+        path="/auth",
         max_age=REFRESH_TOKEN_EXPIRE_HOURS * 3600,
     )
+
+
+def _clear_refresh_cookies(response: Response, request: Request | None = None) -> None:
+    secure_flag = _is_cookie_secure(request)
+    for cookie_path in ("/auth", "/auth/refresh"):
+        response.set_cookie(
+            key="refresh_token",
+            value="",
+            httponly=True,
+            samesite="lax",
+            secure=secure_flag,
+            path=cookie_path,
+            max_age=0,
+        )
 
 
 @router.post("/signup-instancia", status_code=status.HTTP_201_CREATED)
@@ -408,15 +422,7 @@ async def logout(
         if registro and registro.id_user == current_user.id_user:
             await revogar_refresh_token(db, token_hash)
 
-    response.set_cookie(
-        key="refresh_token",
-        value="",
-        httponly=True,
-        samesite="lax",
-        secure=_is_cookie_secure(request),
-        path="/auth/refresh",
-        max_age=0,
-    )
+    _clear_refresh_cookies(response, request)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
@@ -443,15 +449,7 @@ async def logout_todas_sessoes(
         detalhes="Todas as sessões revogadas pelo titular.",
         ip_origem=get_client_ip(request),
     )
-    response.set_cookie(
-        key="refresh_token",
-        value="",
-        httponly=True,
-        samesite="lax",
-        secure=_is_cookie_secure(request),
-        path="/auth/refresh",
-        max_age=0,
-    )
+    _clear_refresh_cookies(response, request)
     return {"status": "ok", "mensagem": "Todas as sessões foram encerradas."}
 
 

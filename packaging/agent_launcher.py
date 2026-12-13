@@ -8,9 +8,11 @@ Executável principal de `InsightUtil-Agente.msi`:
 - Exibe status da conexão, ID do host e métricas ao vivo (CPU, RAM, Disco, Rede)
 """
 
+import ctypes
 import importlib.util
 import json
 import logging
+import multiprocessing
 import os
 import ssl
 import sys
@@ -27,6 +29,53 @@ try:
     import winreg
 except ImportError:
     winreg = None
+
+_SINGLE_INSTANCE_MUTEX = None
+
+
+def _focus_existing_window(title_prefix: str) -> None:
+    if os.name != "nt":
+        return
+    try:
+        user32 = ctypes.windll.user32
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        SW_RESTORE = 9
+
+        def _cb(hwnd, _lparam):
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                if buf.value.startswith(title_prefix):
+                    user32.ShowWindow(hwnd, SW_RESTORE)
+                    user32.SetForegroundWindow(hwnd)
+                    return False
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:
+        pass
+
+
+def _acquire_single_instance(mutex_name: str, title_prefix: str) -> bool:
+    """Garante que apenas UMA janela do Agente rode simultaneamente na máquina."""
+    global _SINGLE_INSTANCE_MUTEX
+    if os.name != "nt":
+        return True
+    try:
+        kernel32 = ctypes.windll.kernel32
+        ERROR_ALREADY_EXISTS = 183
+        handle = kernel32.CreateMutexW(None, False, mutex_name)
+        if not handle:
+            return True
+        if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+            kernel32.CloseHandle(handle)
+            _focus_existing_window(title_prefix)
+            return False
+        _SINGLE_INSTANCE_MUTEX = handle
+        return True
+    except Exception:
+        return True
 
 _BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 if str(_BASE_DIR) not in sys.path:
@@ -144,7 +193,9 @@ class InsightUtilAgentGUI:
 
         self.var_server_url = tk.StringVar(value=saved.get("server_url") or default_url)
         self.var_bootstrap_key = tk.StringVar(value=saved.get("bootstrap_key") or default_key)
-        self.var_autostart = tk.BooleanVar(value=saved.get("autostart", _is_windows_autostart_enabled()))
+        # Se a chave do Oráculo já veio embutida no MSI e é o primeiro uso, habilita autostart por padrão
+        default_autostart = _is_windows_autostart_enabled() or (not saved and bool(default_key))
+        self.var_autostart = tk.BooleanVar(value=saved.get("autostart", default_autostart))
 
         self._build_ui()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -397,6 +448,8 @@ class InsightUtilAgentGUI:
 
     def stop_agent(self):
         self.stop_event.set()
+        if self.agent_mod is not None and hasattr(self.agent_mod, "encerrar_conexao_ativa"):
+            threading.Thread(target=self.agent_mod.encerrar_conexao_ativa, daemon=True).start()
         self.running = False
         self._set_status("● Desconectado", WARNING)
         self._reset_connect_btn()
@@ -404,10 +457,18 @@ class InsightUtilAgentGUI:
 
     def on_close(self):
         self.stop_event.set()
+        if self.agent_mod is not None and hasattr(self.agent_mod, "encerrar_conexao_ativa"):
+            try:
+                self.agent_mod.encerrar_conexao_ativa()
+            except Exception:
+                pass
         self.root.destroy()
 
 
 def main():
+    multiprocessing.freeze_support()
+    if not _acquire_single_instance("Local\\InsightUtilAgente_SingleInstance_v1", "InsightUtil Agente"):
+        sys.exit(0)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
     start_minimized = "--minimized" in sys.argv
     root = tk.Tk()
@@ -416,4 +477,5 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     main()

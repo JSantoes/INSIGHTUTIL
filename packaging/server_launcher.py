@@ -12,9 +12,11 @@ Executável principal de `InsightUtil-Setup.msi`:
 3. Permite opcionalmente rodar o Agente local junto com a instância.
 """
 
+import ctypes
 import importlib.util
 import json
 import logging
+import multiprocessing
 import os
 import secrets
 import socket
@@ -850,7 +852,29 @@ class InsightUtilLauncherApp:
         self.root.destroy()
 
 
+_SERVER_MUTEX = None
+
+
+def _acquire_server_single_instance() -> bool:
+    global _SERVER_MUTEX
+    if os.name != "nt":
+        return True
+    try:
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, False, "Local\\InsightUtilServer_SingleInstance_v1")
+        if handle and kernel32.GetLastError() == 183:
+            kernel32.CloseHandle(handle)
+            return False
+        _SERVER_MUTEX = handle
+    except Exception:
+        pass
+    return True
+
+
 def main():
+    multiprocessing.freeze_support()
+    if not _acquire_server_single_instance():
+        sys.exit(0)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
     root = tk.Tk()
     InsightUtilLauncherApp(root)
@@ -858,4 +882,5 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     main()

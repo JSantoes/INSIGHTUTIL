@@ -121,18 +121,19 @@ class SystemController {
         const latest = await this.getLatestMetrics(host.id_host);
         const metricas = latest.metricas || {};
 
-        // Determina status do agente com base no timestamp da última métrica
-        let status = 'unknown';
-        const ts = this._ultimaColeta(metricas);
-        if (ts) {
-          const diffMs = Date.now() - new Date(ts).getTime();
-          // Agente envia a cada 4s (v0.2). Considera online se < 30s.
-          if (diffMs < 30000) status = 'online';
-          else if (diffMs < 120000) status = 'warning';
-          else status = 'offline';
+        // Prefere o status em tempo real resolvido pelo backend (considera desconexão imediata do WebSocket)
+        let status = latest.status || 'unknown';
+        if (!latest.status) {
+          const ts = this._ultimaColeta(metricas);
+          if (ts) {
+            const diffMs = Date.now() - new Date(ts).getTime();
+            if (diffMs < 15000) status = 'online';
+            else if (diffMs < 60000) status = 'warning';
+            else status = 'offline';
+          }
         }
 
-        return { ...host, metricas, status };
+        return { ...host, metricas, status, ws_conectado: Boolean(latest.ws_conectado) };
       })
     );
 
