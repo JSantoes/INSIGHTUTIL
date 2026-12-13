@@ -36,6 +36,7 @@ class SetorCreate(BaseModel):
     cidr_block: Optional[str] = Field(None, max_length=43)
     ip_base: Optional[str] = Field(None, max_length=45)
     quantidade_dispositivos: Optional[int] = Field(None, ge=1, le=65534)
+    host_ids: Optional[list[int]] = None
 
 
 class SetorUpdate(BaseModel):
@@ -46,6 +47,7 @@ class SetorUpdate(BaseModel):
     ip_base: Optional[str] = Field(None, max_length=45)
     quantidade_dispositivos: Optional[int] = Field(None, ge=1, le=65534)
     limpar_cidr: Optional[bool] = False
+    host_ids: Optional[list[int]] = None
 
 
 class SetorResponse(BaseModel):
@@ -58,6 +60,7 @@ class SetorResponse(BaseModel):
     capacidade_hosts: Optional[int] = None
     cidr_info: Optional[SetorCidrInfo] = None
     total_hosts: int = 0
+    host_ids: list[int] = Field(default_factory=list)
     hosts_sincronizados: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)

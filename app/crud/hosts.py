@@ -60,6 +60,7 @@ async def create_host(
 
 async def atribuir_setor(db: AsyncSession, host: Host, id_setor: int | None):
     host.id_setor = id_setor
+    db.add(host)
     await db.flush()
     await db.refresh(host)
     return host

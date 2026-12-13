@@ -25,8 +25,8 @@
     
     <div class="metric-content">
       <div class="metric-value-container">
-        <span class="metric-value">{{ formattedValue }}</span>
-        <span v-if="unit" class="metric-unit">{{ unit }}</span>
+        <span :class="['metric-value', { muted: isUnavailable }]">{{ formattedValue }}</span>
+        <span v-if="unit && !isUnavailable" class="metric-unit">{{ unit }}</span>
       </div>
       
       <div v-if="trend !== null" class="metric-trend badge" :class="trendClass">
@@ -51,8 +51,8 @@ export default {
       required: true
     },
     value: {
-      type: Number,
-      required: true
+      type: [Number, String],
+      default: null
     },
     unit: {
       type: String,
@@ -72,7 +72,11 @@ export default {
     }
   },
   computed: {
+    isUnavailable() {
+      return this.value === null || this.value === undefined || this.value === '' || this.value === '—';
+    },
     formattedValue() {
+      if (this.isUnavailable) return '—';
       const num = Number(this.value) || 0;
       if (this.decimals !== null) {
         return num.toFixed(this.decimals);
@@ -106,6 +110,10 @@ export default {
 
 .metric-card:hover {
   border-color: var(--border-card-hover);
+}
+
+.metric-value.muted {
+  color: var(--text-muted);
 }
 
 .metric-header {

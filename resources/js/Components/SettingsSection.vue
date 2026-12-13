@@ -101,9 +101,7 @@
           <div class="setting-item">
             <div class="setting-info">
               <label class="setting-label">{{ settings.darkTheme ? 'Tema Escuro' : 'Tema Claro' }}</label>
-              <span class="setting-description">
-                Tema ativo: <strong>{{ settings.darkTheme ? 'Tema Escuro (Terminal Dark)' : 'Tema Claro (Suavizado)' }}</strong>
-              </span>
+              <span class="setting-description">{{ settings.darkTheme ? 'Tema escuro ativo' : 'Tema claro ativo' }}</span>
             </div>
             <div class="theme-toggle-control">
               <span class="theme-status-label">{{ settings.darkTheme ? 'Escuro' : 'Claro' }}</span>
@@ -111,7 +109,7 @@
                 <input
                   type="checkbox"
                   v-model="settings.darkTheme"
-                  @change="applyImmediateSettings(settings.darkTheme ? 'Tema Escuro (Terminal Dark) ativado.' : 'Tema Claro (Suavizado) ativado.')"
+                  @change="applyImmediateSettings(settings.darkTheme ? 'Tema Escuro ativado.' : 'Tema Claro ativado.')"
                 >
                 <span class="toggle-slider"></span>
               </label>
@@ -146,7 +144,7 @@
             >
               <option :value="1000">1 segundo</option>
               <option :value="3000">3 segundos</option>
-              <option :value="4000">4 segundos (padrão do agente)</option>
+              <option :value="4000">4 segundos</option>
               <option :value="5000">5 segundos</option>
               <option :value="10000">10 segundos</option>
             </select>
@@ -188,14 +186,14 @@
           <div class="setting-item">
             <div class="setting-info">
               <label class="setting-label">URL da API</label>
-              <span class="setting-description">Endereço do servidor backend (vazio = automático via proxy)</span>
+              <span class="setting-description">Endereço do servidor backend</span>
             </div>
             <div class="api-url-row">
               <input
                 type="text"
                 v-model="settings.apiUrl"
                 class="setting-input"
-                placeholder="Vazio = automático. Ex.: http://localhost:8000"
+                placeholder="Automático"
               >
               <button
                 type="button"
@@ -233,12 +231,11 @@
         </div>
 
         <p class="section-description blocklist-intro">
-          Cadastre setores/salas e, opcionalmente, defina a faixa de rede (CIDR Block) informando o IP base e a quantidade de dispositivos conectados.
-          A aplicação calcula automaticamente a sub-rede e enquadra os hosts por IP para telemetria em tempo real.
+          Cadastre setores, defina faixas de rede CIDR ou inclua hosts manualmente.
         </p>
 
         <div v-if="!podeGerenciar" class="feedback-box error">
-          Seu perfil ({{ userPapel || 'operador' }}) possui acesso somente leitura. Apenas administradores e analistas podem criar ou editar setores.
+          Acesso somente leitura. Apenas administradores e analistas podem gerenciar setores.
         </div>
 
         <div class="setores-manager">
@@ -262,7 +259,7 @@
                 >
               </div>
               <div class="form-group">
-                <label>Descrição (opcional)</label>
+                <label>Descrição</label>
                 <input
                   type="text"
                   v-model="formSetor.descricao"
@@ -275,9 +272,9 @@
 
             <div class="setting-item cidr-switch-item">
               <div class="setting-info">
-                <label class="setting-label">Cadastrar faixa de IP (CIDR Block)</label>
+                <label class="setting-label">Faixa de IP (CIDR Block)</label>
                 <span class="setting-description">
-                  Opcional. Quando ativado, hosts cujo IP pertença à faixa são associados automaticamente a este setor.
+                  Associa automaticamente hosts cujo IP pertença à faixa informada.
                 </span>
               </div>
               <label class="toggle-switch">
@@ -369,6 +366,52 @@
               </div>
             </div>
 
+            <!-- Inclusão manual de hosts (ativos e inativos) -->
+            <div class="hosts-picker-block">
+              <div class="hosts-picker-header">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  :disabled="!podeGerenciar"
+                  @click="toggleHostsPicker"
+                >
+                  {{ showHostsPicker ? 'Ocultar Hosts' : 'Incluir Hosts' }}
+                  ({{ formSetor.host_ids.length }})
+                </button>
+                <span v-if="formSetor.host_ids.length > 0" class="cidr-range-meta">
+                  {{ formSetor.host_ids.length }} host(s) selecionado(s)
+                </span>
+              </div>
+
+              <div v-if="showHostsPicker" class="hosts-picker-list">
+                <div v-if="hostsDisponiveis.length === 0" class="empty-inline">
+                  Nenhum host cadastrado no momento.
+                </div>
+                <label
+                  v-for="h in hostsDisponiveis"
+                  :key="h.id_host"
+                  :class="['host-pick-row', { checked: formSetor.host_ids.includes(h.id_host) }]"
+                >
+                  <input
+                    type="checkbox"
+                    :value="h.id_host"
+                    v-model="formSetor.host_ids"
+                    :disabled="!podeGerenciar"
+                  />
+                  <div class="host-pick-info">
+                    <strong>{{ h.nome }}</strong>
+                    <span class="cidr-range-meta">{{ h.ip }}</span>
+                    <span v-if="h.id_setor && h.id_setor !== formSetor.id_setor" class="cidr-range-meta">
+                      · Atual: {{ nomeSetorPorId(h.id_setor) }}
+                    </span>
+                  </div>
+                  <span :class="['badge', h.status === 'online' ? 'online' : h.status === 'warning' ? 'warning' : 'crit']">
+                    {{ h.status === 'online' ? 'Ativo' : h.status === 'warning' ? 'Inativo' : 'Offline' }}
+                  </span>
+                </label>
+              </div>
+            </div>
+
             <div class="form-actions">
               <button
                 type="button"
@@ -429,6 +472,14 @@
                     @click="sincronizarHosts(setor)"
                   >
                     Sincronizar IPs
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    :disabled="!podeGerenciar"
+                    @click="editarSetorComHosts(setor)"
+                  >
+                    Incluir Hosts
                   </button>
                   <button
                     type="button"
@@ -496,14 +547,14 @@
             <div class="form-group">
               <label>Escopo (Global ou Setor)</label>
               <select v-model="formDominio.id_setor" class="setting-select full-input" :disabled="!podeGerenciar">
-                <option value="">Global (todos os hosts)</option>
+                <option value="">Global</option>
                 <option v-for="s in setores" :key="s.id_setor" :value="s.id_setor">
-                  Setor: {{ s.nome }}
+                  {{ s.nome }}
                 </option>
               </select>
             </div>
             <div class="form-group">
-              <label>Motivo (opcional)</label>
+              <label>Motivo</label>
               <input
                 type="text"
                 v-model="formDominio.motivo"
@@ -605,7 +656,7 @@
               </div>
             </div>
             <div>
-              <span class="cp-k">Chave de Vínculo de Agentes (Sua Tutela / Organização)</span>
+              <span class="cp-k">Chave de Vínculo de Agentes</span>
               <strong v-if="ultimaChaveOrg" class="cp-v accent">{{ ultimaChaveOrg }}</strong>
               <strong v-else class="cp-v">
                 {{
@@ -723,8 +774,7 @@
         </div>
 
         <p class="section-description blocklist-intro">
-          Crie contas para sua equipe com papéis controlados (<strong>Analista</strong> ou <strong>Operador</strong>)
-          estritamente vinculadas à sua organização. Sub-usuários nunca têm acesso a outras instâncias.
+          Crie e gerencie contas vinculadas à sua organização.
         </p>
 
         <div v-if="equipeFeedback" :class="['feedback-box', equipeFeedbackType]" style="margin-bottom: 12px;">
@@ -765,15 +815,15 @@
               <input v-model="formUsuario.email" type="email" class="setting-input full-input" placeholder="ana@empresa.com" />
             </div>
             <div class="form-group">
-              <label>Senha inicial (mín. 8, letras + números)</label>
-              <input v-model="formUsuario.senha" type="password" class="setting-input full-input" placeholder="••••••••" />
+              <label>Senha inicial</label>
+              <input v-model="formUsuario.senha" type="password" class="setting-input full-input" placeholder="Mín. 8 caracteres, letras e números" />
             </div>
             <div class="form-group">
               <label>Papel de Acesso</label>
               <select v-model="formUsuario.papel" class="setting-select full-input">
-                <option value="operador">Operador (Visualização &amp; Alertas)</option>
-                <option value="analista">Analista (Setores, Domínios &amp; Limiares)</option>
-                <option value="admin">Admin da Organização</option>
+                <option value="operador">Operador</option>
+                <option value="analista">Analista</option>
+                <option value="admin">Administrador</option>
               </select>
             </div>
           </div>
@@ -849,15 +899,15 @@
             {{ politicaLgpd.dados_coletados.dados_nao_coletados[0] }}
           </p>
           <p class="setor-desc">
-            <strong>Retenção legal:</strong>
-            Telemetria ({{ politicaLgpd.retencao.metricas_telemetria_dias }} dias) ·
-            Logs de auditoria ({{ politicaLgpd.retencao.logs_auditoria_dias }} dias — Art. 15 do Marco Civil da Internet).
+            <strong>Retenção:</strong>
+            Telemetria: {{ politicaLgpd.retencao.metricas_telemetria_dias }} dias ·
+            Logs de auditoria: {{ politicaLgpd.retencao.logs_auditoria_dias }} dias.
           </p>
         </div>
 
         <div class="form-actions" style="margin-bottom: 18px;">
           <button type="button" class="btn btn-primary" @click="baixarMeusDadosLgpd">
-            Exportar Meus Dados (JSON — Art. 18 LGPD)
+            Exportar Meus Dados (JSON)
           </button>
           <button type="button" class="btn btn-secondary" @click="encerrarTodasSessoes">
             Encerrar Todas as Sessões Ativas
@@ -868,7 +918,7 @@
             class="btn btn-danger"
             @click="solicitarAnonimizacaoConta"
           >
-            Excluir / Anonimizar Minha Conta (Art. 18, VI)
+            Excluir Minha Conta
           </button>
         </div>
 
@@ -997,6 +1047,8 @@ export default {
       savingSettings: false,
       testingApi: false,
       setores: [],
+      hostsDisponiveis: [],
+      showHostsPicker: false,
       setorFeedback: '',
       setorFeedbackType: 'success',
       savingSetor: false,
@@ -1004,11 +1056,12 @@ export default {
         id_setor: null,
         nome: '',
         descricao: '',
-        usarCidr: true,
+        usarCidr: false,
         modoCidr: 'capacidade',
         ip_base: '',
         quantidade_dispositivos: 40,
-        cidr_block: ''
+        cidr_block: '',
+        host_ids: []
       },
       dominios: [],
       dominioFeedback: '',
@@ -1114,6 +1167,7 @@ export default {
     } catch (_) {}
     this.carregarLimiaresBackend();
     this.carregarSetores();
+    this.carregarHostsDisponiveis();
     this.carregarDominios();
     this.carregarInstaladores();
     if (this.podeGerenciarUsuarios) {
@@ -1153,10 +1207,7 @@ export default {
             memory_threshold: Number(this.settings.memoryThreshold)
           });
         }
-        this.showSettingsFeedback(
-          'Configurações salvas e aplicadas em toda a aplicação (incluindo limiares de alertas no backend).',
-          'success'
-        );
+        this.showSettingsFeedback('Configurações salvas com sucesso.', 'success');
       } catch (err) {
         this.showSettingsFeedback(
           `Preferências locais salvas, mas falha ao sincronizar limiares no backend: ${err.message}`,
@@ -1188,10 +1239,7 @@ export default {
       this.settingsFeedback = '';
       try {
         await this.controller.testarConexaoBackend(this.settings.apiUrl);
-        this.showSettingsFeedback(
-          `Conexão com a API bem-sucedida (${this.settings.apiUrl || 'proxy automático'}).`,
-          'success'
-        );
+        this.showSettingsFeedback('Conexão com a API bem-sucedida.', 'success');
       } catch (err) {
         this.showSettingsFeedback(`Não foi possível conectar na API: ${err.message}`, 'error');
       } finally {
@@ -1201,6 +1249,24 @@ export default {
     // ====== Setores & CIDR Block ======
     async carregarSetores() {
       this.setores = await this.controller.getSetores();
+    },
+    async carregarHostsDisponiveis() {
+      try {
+        const data = await this.controller.getAllSystemData();
+        this.hostsDisponiveis = Array.isArray(data?.hosts) ? data.hosts : [];
+      } catch (_) {
+        this.hostsDisponiveis = [];
+      }
+    },
+    nomeSetorPorId(idSetor) {
+      const s = this.setores.find(item => item.id_setor === idSetor);
+      return s ? s.nome : `#${idSetor}`;
+    },
+    async toggleHostsPicker() {
+      this.showHostsPicker = !this.showHostsPicker;
+      if (this.showHostsPicker) {
+        await this.carregarHostsDisponiveis();
+      }
     },
     editarSetor(setor) {
       this.setorFeedback = '';
@@ -1212,19 +1278,27 @@ export default {
         modoCidr: setor.cidr_block ? 'manual' : 'capacidade',
         ip_base: setor.cidr_info?.rede || '',
         quantidade_dispositivos: setor.capacidade_hosts || 40,
-        cidr_block: setor.cidr_block || ''
+        cidr_block: setor.cidr_block || '',
+        host_ids: Array.isArray(setor.host_ids) ? [...setor.host_ids] : []
       };
     },
+    async editarSetorComHosts(setor) {
+      this.editarSetor(setor);
+      this.showHostsPicker = true;
+      await this.carregarHostsDisponiveis();
+    },
     cancelarEdicao() {
+      this.showHostsPicker = false;
       this.formSetor = {
         id_setor: null,
         nome: '',
         descricao: '',
-        usarCidr: true,
+        usarCidr: false,
         modoCidr: 'capacidade',
         ip_base: '',
         quantidade_dispositivos: 40,
-        cidr_block: ''
+        cidr_block: '',
+        host_ids: []
       };
     },
     async toggleSetor(setor) {
@@ -1264,6 +1338,10 @@ export default {
         descricao: (this.formSetor.descricao || '').trim() || null
       };
 
+      if (this.showHostsPicker || this.formSetor.host_ids.length > 0 || this.formSetor.id_setor) {
+        dados.host_ids = [...this.formSetor.host_ids];
+      }
+
       if (this.formSetor.usarCidr) {
         if (this.cidrPreviewError) {
           this.setorFeedback = this.cidrPreviewError;
@@ -1301,13 +1379,11 @@ export default {
           salvo = await this.controller.criarSetor(dados);
         }
 
-        const msgCidr = salvo.cidr_block
-          ? ` (CIDR ${salvo.cidr_block} · ${salvo.hosts_sincronizados || 0} host(s) vinculado(s) automaticamente)`
-          : '';
-        this.setorFeedback = `Setor "${salvo.nome}" salvo com sucesso${msgCidr}.`;
+        const msgHosts = salvo.total_hosts ? ` · ${salvo.total_hosts} host(s) vinculado(s)` : '';
+        this.setorFeedback = `Setor "${salvo.nome}" salvo com sucesso${msgHosts}.`;
         this.setorFeedbackType = 'success';
 
-        await this.carregarSetores();
+        await Promise.all([this.carregarSetores(), this.carregarHostsDisponiveis()]);
         this.cancelarEdicao();
       } catch (err) {
         this.setorFeedback = `Erro: ${err.message}`;
@@ -2083,5 +2159,61 @@ input:checked + .toggle-slider:before {
   display: flex;
   gap: var(--space-6);
   flex-wrap: wrap;
+}
+
+.hosts-picker-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  margin: var(--space-12) 0;
+}
+
+.hosts-picker-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.hosts-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--space-10);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+}
+
+.host-pick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+  padding: 8px 10px;
+  border-radius: var(--radius-chip);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.host-pick-row:hover {
+  background-color: var(--bg-card-hover);
+}
+
+.host-pick-row.checked {
+  background-color: var(--lime-bg);
+  border-color: var(--lime-border);
+}
+
+.host-pick-info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  flex: 1;
+  font-size: 13px;
 }
 </style>

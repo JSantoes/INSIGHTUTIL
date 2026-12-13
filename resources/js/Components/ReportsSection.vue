@@ -127,10 +127,10 @@
         </div>
 
         <div class="filter-block">
-          <span class="filter-label">Limiar de queda (sem resposta)</span>
+          <span class="filter-label">Limiar de queda</span>
           <select v-model.number="filtros.gapSegundos" class="filter-select" @change="carregarRelatorioAtual">
             <option :value="30">30 segundos</option>
-            <option :value="60">1 minuto (padrão)</option>
+            <option :value="60">1 minuto</option>
             <option :value="120">2 minutos</option>
             <option :value="300">5 minutos</option>
           </select>

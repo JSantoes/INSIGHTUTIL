@@ -2,10 +2,10 @@
   <div class="oracle-section">
     <div class="section-header">
       <div>
-        <span class="eyebrow">// MÓDULO ORÁCULO · VISÃO GLOBAL (PRÉ-LANÇAMENTO)</span>
+        <span class="eyebrow">// VISÃO GLOBAL</span>
         <h2 class="section-title">Painel Oráculo de Instâncias</h2>
         <p class="section-description">
-          Acompanhe todas as instâncias instaladas e conectadas na plataforma, seus responsáveis e os hosts ativos em tempo real.
+          Acompanhe todas as instâncias conectadas na plataforma e seus hosts em tempo real.
         </p>
       </div>
       <div class="header-actions">
@@ -16,9 +16,8 @@
     </div>
 
     <div class="privacy-notice">
-      <strong>Aviso de Governança &amp; LGPD:</strong>
-      Este módulo é exclusivo do perfil <code>oraculo</code> durante a fase de pré-lançamento/validação no Render.
-      Para o lançamento oficial, basta definir <code>ENABLE_ORACLE_MODE=false</code> no ambiente para desativar completamente a visão entre organizações.
+      <strong>Modo Oráculo ativo:</strong>
+      defina <code>ENABLE_ORACLE_MODE=false</code> no ambiente para desativar a visão entre organizações no lançamento oficial.
     </div>
 
     <div v-if="error" class="error-box">{{ error }}</div>
@@ -31,7 +30,7 @@
         <span class="kpi-sub">{{ dados.resumo.instancias_conectadas }} conectada(s) agora</span>
       </div>
       <div class="kpi-card card">
-        <span class="kpi-label">HOSTS MONITORADOS (GLOBAL)</span>
+        <span class="kpi-label">HOSTS MONITORADOS</span>
         <strong class="kpi-value">{{ dados.resumo.total_hosts }}</strong>
         <span class="kpi-sub">
           {{ dados.resumo.hosts_online }} online · {{ dados.resumo.hosts_warning }} inativos · {{ dados.resumo.hosts_offline }} offline

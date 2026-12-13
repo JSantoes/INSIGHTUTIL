@@ -55,7 +55,7 @@
         <path d="M9 19v-6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2zm0 0V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v10m-6 0a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2m0 0V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <h3>Nenhum agente registrado</h3>
-      <p>Execute o agente (<code>agenteV0.2.py</code>) nas máquinas que deseja monitorar.</p>
+      <p>Instale o agente nas máquinas que deseja monitorar.</p>
     </div>
 
     <template v-else>
@@ -91,11 +91,16 @@
             <option v-for="s in setores" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
           </select>
         </div>
-        <div class="hosts-grid">
+        <div v-if="filteredHosts.length === 0" class="empty-state card">
+          <h3>Nenhum host vinculado a este setor</h3>
+          <p>Vincule hosts no card de monitoramento ou em Configurações → Setores.</p>
+        </div>
+
+        <div v-else class="hosts-grid">
           <div
             v-for="host in filteredHosts"
             :key="host.id_host"
-            :class="['host-card', 'card', { selected: selectedHostId === host.id_host }]"
+            :class="['host-card', 'card', { selected: selectedHost && selectedHost.id_host === host.id_host, disconnected: !isHostOnline(host) }]"
             @click="selectHost(host.id_host)"
           >
             <div class="host-header">
@@ -115,15 +120,54 @@
             <div class="host-metrics-mini">
               <div class="mini-metric">
                 <span class="mini-label">CPU</span>
-                <span class="mini-value">{{ metricValue(host, 'cpu_uso').toFixed(1) }}%</span>
+                <span :class="['mini-value', { muted: !isHostOnline(host) }]">
+                  {{ isHostOnline(host) ? `${metricValue(host, 'cpu_uso').toFixed(1)}%` : '—' }}
+                </span>
               </div>
               <div class="mini-metric">
                 <span class="mini-label">RAM</span>
-                <span class="mini-value">{{ metricValue(host, 'ram_uso').toFixed(1) }}%</span>
+                <span :class="['mini-value', { muted: !isHostOnline(host) }]">
+                  {{ isHostOnline(host) ? `${metricValue(host, 'ram_uso').toFixed(1)}%` : '—' }}
+                </span>
               </div>
               <div class="mini-metric">
                 <span class="mini-label">Disco</span>
-                <span class="mini-value">{{ metricValue(host, 'disco_uso').toFixed(1) }}%</span>
+                <span :class="['mini-value', { muted: !isHostOnline(host) }]">
+                  {{ isHostOnline(host) ? `${metricValue(host, 'disco_uso').toFixed(1)}%` : '—' }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Menu rápido de vínculo com setor diretamente no card -->
+            <div class="host-sector-bar" @click.stop>
+              <button
+                type="button"
+                class="sector-menu-trigger"
+                :aria-expanded="openSectorMenuHostId === host.id_host"
+                @click="toggleCardSectorMenu(host.id_host)"
+              >
+                <span>{{ host.id_setor ? `Setor: ${nomeSetor(host.id_setor)}` : 'Vincular a setor' }}</span>
+                <svg
+                  :class="['chevron-icon', { open: openSectorMenuHostId === host.id_host }]"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                >
+                  <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+
+              <div v-if="openSectorMenuHostId === host.id_host" class="card-sector-dropdown">
+                <select
+                  class="setting-select card-sector-select"
+                  :value="host.id_setor || ''"
+                  :disabled="assigningHostId === host.id_host"
+                  @change="atribuirSetor(host.id_host, $event.target.value)"
+                >
+                  <option value="">Sem setor</option>
+                  <option v-for="s in setoresAtivos" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
+                </select>
               </div>
             </div>
 
@@ -139,28 +183,32 @@
       <div v-if="selectedHost" class="detail-section">
         <h3 class="detail-title">// DETALHES — {{ selectedHost.nome }}</h3>
 
+        <div v-if="!isHostOnline(selectedHost)" class="offline-telemetry-notice">
+          Host desconectado — sem coleta de telemetria ativa no momento.
+        </div>
+
         <div class="metrics-grid">
           <MetricCard
             title="CPU"
-            :value="metricValue(selectedHost, 'cpu_uso')"
+            :value="isHostOnline(selectedHost) ? metricValue(selectedHost, 'cpu_uso') : null"
             unit="%"
             icon="cpu"
           />
           <MetricCard
             title="Memória RAM"
-            :value="metricValue(selectedHost, 'ram_uso')"
+            :value="isHostOnline(selectedHost) ? metricValue(selectedHost, 'ram_uso') : null"
             unit="%"
             icon="memory"
           />
           <MetricCard
             title="Disco"
-            :value="metricValue(selectedHost, 'disco_uso')"
+            :value="isHostOnline(selectedHost) ? metricValue(selectedHost, 'disco_uso') : null"
             unit="%"
             icon="network"
           />
           <MetricCard
             title="Processos"
-            :value="metricValue(selectedHost, 'processos_total')"
+            :value="isHostOnline(selectedHost) ? metricValue(selectedHost, 'processos_total') : null"
             unit=""
             icon="process"
           />
@@ -203,9 +251,10 @@
                 <select 
                   class="setting-select" 
                   :value="selectedHost.id_setor || ''" 
+                  :disabled="assigningHostId === selectedHost.id_host"
                   @change="atribuirSetor(selectedHost.id_host, $event.target.value)"
                 >
-                  <option value="">(Nenhum)</option>
+                  <option value="">Sem setor</option>
                   <option v-for="s in setoresAtivos" :key="s.id_setor" :value="s.id_setor">{{ s.nome }}</option>
                 </select>
               </div>
@@ -223,30 +272,48 @@
             <div class="resource-item">
               <div class="resource-header">
                 <span class="resource-label">CPU</span>
-                <span class="resource-value">{{ metricValue(selectedHost, 'cpu_uso').toFixed(1) }}%</span>
+                <span class="resource-value">{{ isHostOnline(selectedHost) ? `${metricValue(selectedHost, 'cpu_uso').toFixed(1)}%` : '—' }}</span>
               </div>
               <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'cpu_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'cpu_uso'), Math.max(cpuThreshold - 20, 40), cpuThreshold) }"></div>
+                <div
+                  class="progress-fill"
+                  :style="{
+                    width: isHostOnline(selectedHost) ? Math.min(metricValue(selectedHost, 'cpu_uso'), 100) + '%' : '0%',
+                    backgroundColor: colorByUsage(metricValue(selectedHost, 'cpu_uso'), Math.max(cpuThreshold - 20, 40), cpuThreshold)
+                  }"
+                ></div>
               </div>
             </div>
 
             <div class="resource-item">
               <div class="resource-header">
                 <span class="resource-label">Memória RAM</span>
-                <span class="resource-value">{{ metricValue(selectedHost, 'ram_uso').toFixed(1) }}%</span>
+                <span class="resource-value">{{ isHostOnline(selectedHost) ? `${metricValue(selectedHost, 'ram_uso').toFixed(1)}%` : '—' }}</span>
               </div>
               <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'ram_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'ram_uso'), Math.max(memoryThreshold - 15, 50), memoryThreshold) }"></div>
+                <div
+                  class="progress-fill"
+                  :style="{
+                    width: isHostOnline(selectedHost) ? Math.min(metricValue(selectedHost, 'ram_uso'), 100) + '%' : '0%',
+                    backgroundColor: colorByUsage(metricValue(selectedHost, 'ram_uso'), Math.max(memoryThreshold - 15, 50), memoryThreshold)
+                  }"
+                ></div>
               </div>
             </div>
 
             <div class="resource-item">
               <div class="resource-header">
                 <span class="resource-label">Disco</span>
-                <span class="resource-value">{{ metricValue(selectedHost, 'disco_uso').toFixed(1) }}%</span>
+                <span class="resource-value">{{ isHostOnline(selectedHost) ? `${metricValue(selectedHost, 'disco_uso').toFixed(1)}%` : '—' }}</span>
               </div>
               <div class="progress-bar">
-                <div class="progress-fill" :style="{ width: Math.min(metricValue(selectedHost, 'disco_uso'), 100) + '%', backgroundColor: colorByUsage(metricValue(selectedHost, 'disco_uso'), 70, 85) }"></div>
+                <div
+                  class="progress-fill"
+                  :style="{
+                    width: isHostOnline(selectedHost) ? Math.min(metricValue(selectedHost, 'disco_uso'), 100) + '%' : '0%',
+                    backgroundColor: colorByUsage(metricValue(selectedHost, 'disco_uso'), 70, 85)
+                  }"
+                ></div>
               </div>
             </div>
           </div>
@@ -284,9 +351,22 @@ export default {
       downloadingAgent: false,
       downloadFeedback: '',
       downloadFeedbackType: 'info',
+      openSectorMenuHostId: null,
+      assigningHostId: null,
       setores: [],
       filtroSetor: ''
     };
+  },
+  watch: {
+    filtroSetor() {
+      this.openSectorMenuHostId = null;
+      if (this.filteredHosts.length === 0) {
+        this.selectedHostId = null;
+      } else if (!this.filteredHosts.some(h => h.id_host === this.selectedHostId)) {
+        const firstOnline = this.filteredHosts.find(h => h.status === 'online');
+        this.selectedHostId = (firstOnline || this.filteredHosts[0]).id_host;
+      }
+    }
   },
   computed: {
     summary() {
@@ -305,7 +385,8 @@ export default {
       return this.hosts.filter(h => h.id_setor === Number(this.filtroSetor));
     },
     selectedHost() {
-      return this.hosts.find(h => h.id_host === this.selectedHostId) || null;
+      if (this.filteredHosts.length === 0) return null;
+      return this.filteredHosts.find(h => h.id_host === this.selectedHostId) || this.filteredHosts[0];
     }
   },
   mounted() {
@@ -359,14 +440,32 @@ export default {
         console.error(e);
       }
     },
+    isHostOnline(host) {
+      return Boolean(host && host.status === 'online');
+    },
+    toggleCardSectorMenu(idHost) {
+      this.openSectorMenuHostId = this.openSectorMenuHostId === idHost ? null : idHost;
+    },
     async atribuirSetor(idHost, idSetor) {
+      this.assigningHostId = idHost;
       try {
         const controller = new SystemController();
         const setVal = idSetor === '' ? null : Number(idSetor);
-        await controller.atribuirSetor(idHost, setVal);
-        await this.loadSystemData();
+        const atualizado = await controller.atribuirSetor(idHost, setVal);
+        const target = this.hosts.find(h => h.id_host === idHost);
+        if (target) {
+          target.id_setor = atualizado.id_setor ?? setVal;
+        }
+        this.openSectorMenuHostId = null;
+        const nomeDestino = setVal ? (this.nomeSetor(setVal) || `Setor #${setVal}`) : 'Sem setor';
+        this.downloadFeedback = `Host "${atualizado.nome || target?.nome || idHost}" vinculado a ${nomeDestino}.`;
+        this.downloadFeedbackType = 'success';
+        await Promise.all([this.loadSystemData(), this.carregarSetores()]);
       } catch (e) {
-        alert('Erro ao atribuir setor: ' + e.message);
+        this.downloadFeedback = `Erro ao vincular setor: ${e.message}`;
+        this.downloadFeedbackType = 'error';
+      } finally {
+        this.assigningHostId = null;
       }
     },
     selectHost(idHost) {
@@ -799,6 +898,70 @@ export default {
   line-height: 1;
   cursor: pointer;
   padding: 0 4px;
+}
+
+.host-card.disconnected {
+  opacity: 0.85;
+}
+
+.mini-value.muted {
+  color: var(--text-muted);
+}
+
+.host-sector-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.sector-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.sector-menu-trigger:hover {
+  border-color: var(--lime-border);
+  color: var(--text-primary);
+}
+
+.chevron-icon {
+  transition: transform 0.18s ease;
+}
+
+.chevron-icon.open {
+  transform: rotate(180deg);
+}
+
+.card-sector-dropdown {
+  width: 100%;
+}
+
+.card-sector-select {
+  width: 100%;
+}
+
+.offline-telemetry-notice {
+  padding: 10px 14px;
+  margin-bottom: var(--space-14);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 @media (max-width: 920px) {

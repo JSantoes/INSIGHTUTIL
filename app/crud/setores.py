@@ -84,6 +84,59 @@ async def contar_hosts_por_setor_mapa(db: AsyncSession, id_org: int | None = Non
     return {row[0]: int(row[1]) for row in result.all()}
 
 
+async def listar_host_ids_por_setor_mapa(db: AsyncSession, id_org: int | None = None) -> dict[int, list[int]]:
+    stmt = select(Host.id_setor, Host.id_host).where(Host.id_setor.is_not(None)).order_by(Host.id_host.asc())
+    if id_org is not None:
+        stmt = stmt.where(Host.id_org == id_org)
+    result = await db.execute(stmt)
+    mapa: dict[int, list[int]] = {}
+    for id_setor, id_host in result.all():
+        mapa.setdefault(int(id_setor), []).append(int(id_host))
+    return mapa
+
+
+async def listar_host_ids_do_setor(db: AsyncSession, id_setor: int) -> list[int]:
+    stmt = select(Host.id_host).where(Host.id_setor == id_setor).order_by(Host.id_host.asc())
+    result = await db.execute(stmt)
+    return [int(row[0]) for row in result.all()]
+
+
+async def vincular_hosts_ao_setor(
+    db: AsyncSession,
+    setor: Setor,
+    host_ids: list[int],
+    org_scope: int | None = None,
+    substituir: bool = False,
+) -> int:
+    """
+    Vincula manualmente uma lista de hosts (ativos ou inativos/offline) ao setor,
+    respeitando o escopo multi-tenant (`org_scope`).
+    """
+    alvo_ids = {int(h_id) for h_id in host_ids if h_id is not None}
+
+    if substituir:
+        atuais_stmt = select(Host).where(Host.id_setor == setor.id_setor)
+        if org_scope is not None:
+            atuais_stmt = atuais_stmt.where(Host.id_org == org_scope)
+        for host in (await db.execute(atuais_stmt)).scalars().all():
+            if host.id_host not in alvo_ids:
+                host.id_setor = None
+                db.add(host)
+
+    vinculados = 0
+    if alvo_ids:
+        sel_stmt = select(Host).where(Host.id_host.in_(alvo_ids))
+        if org_scope is not None:
+            sel_stmt = sel_stmt.where(Host.id_org == org_scope)
+        for host in (await db.execute(sel_stmt)).scalars().all():
+            host.id_setor = setor.id_setor
+            db.add(host)
+            vinculados += 1
+
+    await db.flush()
+    return vinculados
+
+
 async def sincronizar_hosts_por_cidr(db: AsyncSession, setor: Setor) -> int:
     """
     Associa automaticamente todos os hosts da MESMA organização cujo IP pertence ao
