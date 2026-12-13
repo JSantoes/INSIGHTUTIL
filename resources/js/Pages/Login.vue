@@ -98,7 +98,7 @@
           </div>
 
           <div class="form-group">
-            <label for="adm-nome">Seu Nome (Administrador)</label>
+            <label for="adm-nome">Seu Nome</label>
             <input
               id="adm-nome"
               v-model="signup.nome"
@@ -123,7 +123,7 @@
           </div>
 
           <div class="form-group">
-            <label for="adm-senha">Senha forte (mín. 8 caracteres, letras e números)</label>
+            <label for="adm-senha">Senha</label>
             <input
               id="adm-senha"
               v-model="signup.senha"
@@ -131,7 +131,7 @@
               required
               minlength="8"
               autocomplete="new-password"
-              placeholder="••••••••"
+              placeholder="Mín. 8 caracteres, letras e números"
               :disabled="loading"
             />
           </div>
@@ -139,13 +139,12 @@
           <label class="lgpd-check">
             <input type="checkbox" v-model="signup.consentimento_lgpd" :disabled="loading" />
             <span>
-              Concordo com os Termos de Uso e a Política de Privacidade (LGPD — Lei nº 13.709/2018),
-              ciente de que apenas telemetria técnica de hardware/rede é coletada.
+              Concordo com os Termos de Uso e a Política de Privacidade (LGPD).
             </span>
           </label>
 
           <button type="button" class="link-btn" @click="togglePolitica">
-            {{ mostrarPolitica ? 'Ocultar Política de Privacidade (LGPD)' : 'Ler Política de Privacidade e Direitos LGPD' }}
+            {{ mostrarPolitica ? 'Ocultar Política de Privacidade' : 'Ler Política de Privacidade' }}
           </button>
 
           <div v-if="mostrarPolitica && politica" class="policy-box">
