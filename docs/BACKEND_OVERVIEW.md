@@ -1,99 +1,150 @@
-# Backend — Visão Geral (InsightUtil)
+# ⚙️ Backend — Visão Geral (InsightUtil)
 
-Este documento descreve a arquitetura e instruções práticas para o backend (FastAPI) do projeto.
-
-## Arquitetura resumida
-- Framework: FastAPI (ASGI)
-- Servidor recomendado: `uvicorn`
-- Banco de dados: PostgreSQL (driver `asyncpg`) com sessions assíncronas via SQLAlchemy Async
-- Migrations: Alembic
-- Autenticação: JWT (access token) + refresh tokens persistidos no banco
-- Coleta de métricas: endpoints públicos para receber métricas e worker assíncrono (`app/tasks.py`) que grava usando `AsyncSessionLocal`
-
-## Localização principal de código
-- `app/main.py` — inicialização da aplicação, middlewares, lifespan
-- `app/routers/` — endpoints (hosts, metricas, system, auth proxy)
-- `app/services/database.py` — engine async, `get_db()`, `check_db_connection()`
-- `app/services/Auth/` — `auth_router.py`, `auth_service.py` (JWT, refresh tokens)
-- `app/tasks.py` — gravação das métricas em background (usa `AsyncSessionLocal`)
-- `app/models/` — modelos SQLAlchemy e enums
-- `app/services/agenteV0.2.py` — agente local que registra/valida hosts e envia métricas
-
-## Variáveis de ambiente importantes (.env)
-- `DATABASE_URL` (obrigatório) — ex: `postgresql+asyncpg://user:pass@localhost:5432/dbname`
-- `SECRET_KEY` (obrigatório) — usado para assinar JWT
-- `ALLOWED_ORIGINS` — origem(s) do frontend (ex: `http://localhost:3000`)
-- `ACCESS_TOKEN_EXPIRE_MINUTES` (opcional, default: 30)
-- `REFRESH_TOKEN_EXPIRE_HOURS` (opcional, default: 8)
-- `API_BASE_URL` (usado pelo agente local; padrão `http://127.0.0.1:8000/api/v1`)
-
-## Como rodar (desenvolvimento)
-1. Crie e ative um venv, instale dependências:
-
-```bash
-python -m venv .venv
-. .\.venv\Scripts\activate   # Windows
-pip install -r requirements.txt
-```
-
-2. Configure o `.env` (veja Variáveis acima).
-3. Aplique migrações Alembic:
-
-```bash
-alembic upgrade head
-```
-
-4. Inicie a API:
-
-```bash
-uvicorn app.main:app --reload --port 8000
-```
-
-Observação: `app.main` checa a conexão com o banco no `lifespan` e aborta o startup se o DB estiver inacessível.
-
-## Rotas principais (resumo)
-- Setores
-  - `GET /api/v1/setores/` — lista todos os setores (filtro `ativo` via query params opcional)
-  - `GET /api/v1/setores/{id_setor}` — retorna um setor
-  - `POST /api/v1/setores/` — cria um setor
-  - `PUT /api/v1/setores/{id_setor}` — atualiza um setor (desativar é bloqueado se houver hosts ativos vinculados)
-
-- Hosts
-  - `GET /api/v1/hosts/` — lista hosts (query `id_setor` opcional)
-  - `PATCH /api/v1/hosts/{id_host}/setor` — vincula um host a um setor (id_setor=null remove o vínculo)
-  - `POST /api/v1/hosts/registrar` — registra host se não existir (retorna `id_host` existente/novo)
-  - `POST /api/v1/hosts/` — cria host e retorna `HostResponse`
-
-- Métricas
-  - `GET /api/v1/metricas/setor/{id_setor}` — lista métricas agregadas do setor via TimescaleDB `time_bucket`
-  - `POST /api/v1/metricas/` — enfileira métrica para gravação assíncrona (worker grava no DB)
-  - `GET /api/v1/metricas/` — lista métricas (paginado)
-  - `GET /api/v1/metricas/host/{id_host}` — lista métricas por host (paginado)
-
-- Autenticação
-  - `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`
-
-## Migrações e notas importantes
-- As migrations estão em `alembic/versions/`.
-- Há uma migração que adiciona `mac_address` à tabela `hosts` (ex.: `alembic/versions/20260603_add_mac_address_to_hosts.py`). Ela adiciona a coluna, popula valores default para registros existentes e cria constraint `UNIQUE`.
-
-## Agente local (app/services/agenteV0.2.py)
-- O agente coleta métricas locais (psutil), valida/identifica o host por MAC address e registra/atualiza o host na API.
-- Endpoint usado para validação/registro: o agente tenta `POST {API_BASE_URL}/hosts/validar-mac` e `POST {API_BASE_URL}/hosts/registrar`.
-- Verifique se existe um endpoint que atenda `/hosts/validar-mac`; caso não exista, adapte o agente ou adicione a rota correspondente no backend.
-
-## Observações operacionais
-- `app/services/database.py` exige que `DATABASE_URL` use `asyncpg`. Erros de configuração abortam o startup.
-- `tasks.salvar_metrica_db` abre sua própria sessão (`AsyncSessionLocal`) para evitar problemas com o ciclo de vida do request.
-- JWT tokens: se `SECRET_KEY` estiver ausente, o backend levanta erro crítico.
-
-## Check-list rápido antes de executar em um ambiente novo
-- [ ] `.env` preenchido com `DATABASE_URL` e `SECRET_KEY`
-- [ ] Banco criado e acessível
-- [ ] Alembic apontando para o mesmo `DATABASE_URL`
-- [ ] `alembic upgrade head` executado
-- [ ] Dependências instaladas (`pip install -r requirements.txt`)
+Este documento descreve a arquitetura interna, os módulos, a segurança e a operação do backend **FastAPI** do projeto **InsightUtil**.
 
 ---
 
-Para alterações adicionais na documentação (ex.: diagramas, exemplos de payloads, ou coleção Postman), posso gerar arquivos de exemplo e anexá-los aqui — quer que eu gere exemplos de requests/responses para as rotas de hosts e métricas?
+## 1. Arquitetura Resumida
+
+- **Framework**: FastAPI (`0.132.0`) em modo assíncrono (ASGI com `uvicorn`)
+- **ORM e Banco**: SQLAlchemy 2.0 Async + driver `asyncpg` sobre PostgreSQL + **TimescaleDB**
+- **Migrações**: Alembic (`1.17.1`) com conversão automática de URL para `psycopg2` no `alembic/env.py`
+- **Autenticação & Autorização**:
+  - JWT (`HS256`, `python-jose`) para usuários + `RefreshToken` persistido em banco com rotação e cookie `HttpOnly`
+  - `X-Admin-Bootstrap-Key` (suporta `enrollment_key` por organização com hash SHA-256 ou `AGENT_BOOTSTRAP_KEY` global)
+  - `X-Agent-Key` por host (`agent_keys` com hash SHA-256)
+- **Tempo Real**: WebSocket `/ws/agente` gerenciado por `WebSocketManager` em memória
+- **Motor de Alertas**: `alert_engine.py` avalia cada lote de métricas recebido via WebSocket e cria/escala/resolve alertas automaticamente com histerese
+- **Empacotamento Standalone**: `runtime_paths.py` resolve `.env`, `dist/`, `alembic/` e `installers/` tanto em desenvolvimento quanto em binários congelados (`cx_Freeze` / MSI)
+
+---
+
+## 2. Estrutura do Diretório `app/`
+
+```
+app/
+├── main.py                         # Aplicação FastAPI, lifespan, middlewares OWASP, routers e SPA fallback
+├── run.py                          # Runner auxiliar Uvicorn
+├── schemas.py                      # Schemas Pydantic v2 (Setor, Host, Metrica, Alerta, Auth, Topologia, Domínio, Relatório)
+├── tasks.py                        # Background task (salvar_metrica_db) com AsyncSessionLocal isolada
+│
+├── core/
+│   ├── dependencies.py             # get_current_user, require_papel, require_agent_key, require_bootstrap_key
+│   ├── runtime_paths.py            # Resolução de caminhos (Dev vs MSI congelado em %LOCALAPPDATA%)
+│   ├── security.py                 # Hashing bcrypt, JWT access token e SHA-256 de chaves de agente
+│   ├── security_middleware.py      # SecurityHeadersMiddleware, RequestSizeLimitMiddleware (2MB), RateLimitMiddleware
+│   └── tenant.py                   # Isolamento multi-tenant (resolve_org_scope, assert_same_org, modo Oráculo)
+│
+├── models/
+│   ├── enums.py                    # TipoMetricaEnum, UnidadeEnum, AlertaNivelEnum, AlertaStatusEnum
+│   └── models.py                   # Modelos SQLAlchemy (Organizacao, Usuario, Setor, Host, Monitora, Metrica, Alerta, AlertaUsuario, RefreshToken, AgentKey, DominioBloqueado, AuditLog)
+│
+├── crud/
+│   ├── agent_keys.py               # Criação, busca e revogação de chaves de agente
+│   ├── alertas.py                  # Listagem detalhada, status e controle de leitura por usuário
+│   ├── auditoria.py                # Registro e consulta da trilha de auditoria (logs_auditoria)
+│   ├── dominios.py                 # Normalização e CRUD de domínios bloqueados
+│   ├── hosts.py                    # CRUD de hosts, lookup por MAC e atribuição de setor
+│   ├── hosts_metricas.py           # Consultas auxiliares de hosts e métricas
+│   ├── metricas.py                 # Inserção em lote (create_metricas_batch), últimas métricas e time_bucket
+│   ├── organizacoes.py             # Criação de organizações e rotação de enrollment_key
+│   ├── setores.py                  # CRUD de setores e sincronização automática por faixa CIDR
+│   └── usuarios.py                 # CRUD de usuários e refresh tokens
+│
+├── routers/
+│   ├── alertas.py                  # /api/v1/alertas
+│   ├── dominios.py                 # /api/v1/dominios-bloqueados
+│   ├── downloads.py                # /api/v1/downloads
+│   ├── hosts.py                    # /api/v1/hosts (inclui /topologia e /validar-mac)
+│   ├── lgpd.py                     # /api/v1/lgpd
+│   ├── metricas.py                 # /api/v1/metricas
+│   ├── oraculo.py                  # /api/v1/oraculo
+│   ├── relatorios.py               # /api/v1/relatorios
+│   ├── setores.py                  # /api/v1/setores
+│   ├── usuarios.py                 # /api/v1/usuarios
+│   └── websocket.py                # /ws/agente
+│
+└── services/
+    ├── Auth/
+    │   ├── auth_router.py          # /auth (signup-instancia, register, login, refresh, logout, logout-all, me, agent-key)
+    │   ├── auth_service.py         # Helpers auxiliares de autenticação
+    │   └── auth_additions.py       # Extensões de autenticação
+    ├── agenteV0.2.py               # Agente de telemetria Windows/Linux
+    ├── agente_config.json          # Cache local do agente em ambiente dev
+    ├── alert_engine.py             # Avaliação automática de CPU/RAM/Disco com histerese
+    ├── database.py                 # Normalização de DATABASE_URL, engine async, get_db() e check_db_connection()
+    ├── network_cidr.py             # Cálculo e Longest Prefix Match de sub-redes IPv4 CIDR
+    └── websocket_manager.py        # Estado ativo dos WebSockets e resolução de status dos hosts
+```
+
+---
+
+## 3. Segurança & Middlewares (`app/main.py` e `app/core/`)
+
+1. **GZipMiddleware**: compressão automática para respostas maiores que 1024 bytes.
+2. **SecurityHeadersMiddleware**: injeta `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy` e `Strict-Transport-Security` (em HTTPS).
+3. **RequestSizeLimitMiddleware**: limita requisições JSON a **2 MB** (`413 Payload Too Large`).
+4. **RateLimitMiddleware**: janela deslizante por IP:
+   - `/auth/login`, `/auth/register`, `/auth/signup-instancia`: **25 req/min**
+   - `/api/v1/hosts/registrar`: **40 req/min**
+   - `/api/v1/*` e `/auth/*` gerais: **360 req/min**
+5. **Global Exception Handler**: captura erros não tratados (`500`) sem vazar stack traces para o cliente (OWASP A05).
+6. **Documentação OpenAPI**: `/docs` e `/redoc` ficam ativos apenas quando `ENV != "production"`.
+
+---
+
+## 4. Banco de Dados & TimescaleDB (`app/services/database.py`)
+
+- `DATABASE_URL` é normalizada automaticamente: URLs `postgres://`, `postgresql://` ou `postgresql+psycopg2://` são convertidas para `postgresql+asyncpg://`.
+- O `lifespan` em `app/main.py` executa `check_db_connection()` (`SELECT 1`) e aborta a inicialização caso o PostgreSQL esteja inacessível.
+- A tabela `metricas` é uma **hypertable** do TimescaleDB particionada por `data_coleta`, com chave primária composta `(id_metrica, id_host, tipo_metrica, data_coleta)`.
+- Consultas agregadas por setor (`GET /api/v1/metricas/setor/{id_setor}`) utilizam `time_bucket` nativo do TimescaleDB.
+
+---
+
+## 5. Motor de Alertas (`app/services/alert_engine.py`)
+
+A cada lote `MetricaBatch` recebido no WebSocket `/ws/agente`, o motor avalia:
+
+| Métrica | Limite Aviso (padrão) | Limite Crítico (padrão) | Histerese de Resolução |
+|---|---:|---:|---:|
+| `cpu_uso` | `80.0%` | `90.0%` | `< 70.0%` |
+| `ram_uso` | `85.0%` | `95.0%` | `< 75.0%` |
+| `disco_uso` | `85.0%` | `95.0%` | `< 80.0%` |
+
+- Evita duplicação de alertas ativos para o mesmo `(id_host, tipo_metrica)`.
+- Escala automaticamente um alerta de `aviso` para `critico` caso o valor atinja o limite crítico.
+- Resolve automaticamente o alerta quando o valor cai abaixo do limite de histerese.
+- Os limiares podem ser consultados e ajustados em tempo de execução via `GET/PUT /api/v1/alertas/limiares`.
+
+---
+
+## 6. Como Rodar em Desenvolvimento
+
+```powershell
+# 1. Criar e ativar ambiente virtual
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# 2. Instalar dependências
+pip install -r requirements.txt
+
+# 3. Configurar .env (DATABASE_URL, SECRET_KEY, etc.)
+
+# 4. Aplicar migrações
+alembic upgrade head
+
+# 5. Iniciar API
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Ou simplesmente execute `.\start-backend.ps1` (que cria o `venv` se necessário, instala dependências, aplica `alembic upgrade head` e inicia o `uvicorn` com logs gravados em `logs/YYYY-MM-DD/backend.log`).
+
+---
+
+## 7. Checklist para Novo Ambiente
+
+- [ ] PostgreSQL rodando com extensão TimescaleDB disponível
+- [ ] `.env` configurado com `DATABASE_URL` e `SECRET_KEY` (mín. 32 bytes hex)
+- [ ] `alembic upgrade head` aplicado com sucesso
+- [ ] `GET /api/v1/health` retornando `{"status": "ok", "version": "1.0.0"}`

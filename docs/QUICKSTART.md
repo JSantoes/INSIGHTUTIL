@@ -1,219 +1,121 @@
-# Guia Rápido - InsightUtil
+# 🚀 Guia Rápido — InsightUtil (QUICKSTART)
 
-## 🚀 Início Rápido
+Este guia mostra como subir o **InsightUtil** localmente para desenvolvimento ou testes em poucos minutos.
 
-### Passo 1: Iniciar o Backend
+---
 
-```powershell
-# Terminal 1 - Backend
-cd "C:\Users\iagom\Projetos VS Code\UnDF\INSIGHTUTIL"
+## 📋 Pré-requisitos
 
-# Ativar ambiente virtual Python
-.\venv\Scripts\Activate.ps1
+- **Python 3.13+** (recomendado 3.13.6)
+- **Node.js 20+** e **npm**
+- **PostgreSQL** (com extensão **TimescaleDB** recomendada)
+- Arquivo `.env` configurado na raiz do repositório
 
-# Iniciar servidor FastAPI
-python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+---
+
+## ⚙️ 1. Configurar o `.env`
+
+Crie ou revise o arquivo `.env` na raiz do projeto:
+
+```ini
+ENV=development
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/insightutil
+
+# Gere com: python -c "import secrets; print(secrets.token_hex(32))"
+SECRET_KEY=sua_chave_secreta_aqui
+AGENT_BOOTSTRAP_KEY=sua_chave_bootstrap_aqui
+
+ALLOWED_ORIGINS_DEV=http://localhost:3000,http://localhost:5173
+API_BASE_URL=http://127.0.0.1:8000/api/v1
+
+# Opcional (Pré-lançamento): promove seu e-mail para perfil Oráculo
+ENABLE_ORACLE_MODE=true
+ORACLE_EMAIL=admin@suaempresa.com
 ```
 
-Backend rodando em: **http://localhost:8000**
+---
 
-### Passo 2: Iniciar o Frontend
+## ▶️ 2. Iniciar Todo o Sistema (Recomendado)
+
+Na raiz do projeto (PowerShell):
 
 ```powershell
-# Terminal 2 - Frontend
-cd "C:\Users\iagom\Projetos VS Code\UnDF\INSIGHTUTIL"
-
-# Iniciar servidor Vite
-npm run dev
+.\start-all.ps1
 ```
 
-Frontend rodando em: **http://localhost:3000**
+O orquestrador `start-all.ps1`:
+1. Inicia o **Backend** (`start-backend.ps1`), aguarda `http://127.0.0.1:8000/api/v1/health` responder `200 OK`.
+2. Inicia o **Frontend** (`start-frontend.ps1`) na porta `3000`.
+3. Inicia o **Agente local** (`start-agente.ps1`).
+4. Salva logs organizados por data em `logs\YYYY-MM-DD\`.
 
-### Passo 3: Acessar a Aplicação
+---
 
-Abra o navegador e acesse: **http://localhost:3000**
+## 🛠️ 3. Execução Manual (Passo a Passo)
 
-### Passo 4: Aplicar Migrações do Banco de Dados
-
-#### **Opção 1: Usar o Script (Recomendado para Developers)**
-
+### Passo 1 — Banco e Migrações
 ```powershell
-# Terminal 3 - Executar migrações
 .\run_alembic.ps1
-```
-
-Este script:
-- ✅ Ativa o ambiente virtual automaticamente
-- ✅ Verifica se o Alembic está instalado
-- ✅ Aplica as migrações do banco de dados
-- ✅ Fornece feedback visual com cores
-
-#### **Opção 2: Comando Manual**
-
-```powershell
-# Terminal 3 - Aplicar migrações Alembic
-.\venv\Scripts\Activate.ps1
-
-# Aplicar migrações
+# ou manualmente:
+.\.venv\Scripts\Activate.ps1
 alembic upgrade head
 ```
 
-**Resultado esperado:**
+### Passo 2 — Backend (FastAPI)
+```powershell
+.\start-backend.ps1
+# ou manualmente:
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
-INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
-INFO  [alembic.runtime.migration] Will assume transactional DDL.
-✅ Migrações aplicadas com sucesso!
+API e Swagger (em dev): `http://localhost:8000/docs`
+
+### Passo 3 — Frontend (Vite + Vue 3)
+```powershell
+.\start-frontend.ps1
+# ou manualmente:
+npm install
+npm run dev
 ```
+Acesse no navegador: **`http://localhost:3000`**
 
----
-
-## 📁 Estrutura do Projeto (MVC)
-
-```
-resources/js/
-├── Pages/           # VIEW - Páginas
-│   ├── Dashboard.vue
-│   └── NotFound.vue
-│
-├── Components/      # VIEW - Componentes reutilizáveis
-│   ├── TopBar.vue
-│   ├── Sidebar.vue
-│   ├── MonitoringSection.vue
-│   ├── MetricCard.vue
-│   ├── ReportsSection.vue
-│   ├── AlertsSection.vue
-│   └── SettingsSection.vue
-│
-└── Utils/           # CONTROLLER + MODEL
-    ├── SystemController.js  # Comunicação com API
-    └── SystemModel.js       # Lógica de dados
+### Passo 4 — Agente de Coleta (Opcional)
+```powershell
+.\start-agente.ps1
+# ou manualmente:
+python app\services\agenteV0.2.py
 ```
 
 ---
 
-## 🎯 Funcionalidades Principais
+## 👤 4. Primeiro Acesso (Criar Organização e Admin)
 
-### 1. Monitoramento
-- CPU (total e por core)
-- Memória RAM
-- Discos
-- Rede
-- Processos
+1. Acesse `http://localhost:3000/login`.
+2. Clique na aba **Criar Conta Admin** (usa `POST /auth/signup-instancia`).
+3. Informe o **Nome da Organização**, seu **Nome**, **E-mail**, **Senha** (mín. 8 caracteres com letras e números) e aceite a **Política de Privacidade (LGPD)**.
+4. Após o cadastro, copie a **Chave de Vínculo da Organização (`iu_...`)** em **Configurações → Instaladores (.MSI)** para conectar agentes Windows.
 
-### 2. Relatórios
-- Geração de relatórios
-- Histórico de análises
-
-### 3. Alertas
-- Alertas configuráveis
-- Notificações em tempo real
-
-### 4. Configurações
-- Personalização de limites
-- Intervalo de atualização
-- URL da API
+> **Alternativa via CLI**: também é possível criar um usuário Admin pelo terminal executando `.\create-admin.ps1`.
 
 ---
 
 ## 🔧 Comandos Úteis
 
-### Frontend
-
 ```powershell
-# Desenvolvimento
-npm run dev
-
-# Build para produção
+# Build de produção do frontend (gera pasta dist/)
 npm run build
 
-# Preview do build
-npm run preview
-```
+# Gerar instaladores Windows (.msi)
+.\build-msi.ps1
 
-### Backend
-
-```powershell
-# Executar servidor
-python -m uvicorn app.main:app --reload
-
-# Executar em modo debug
-python -m uvicorn app.main:app --reload --log-level debug
+# Verificar status atual das migrações
+.\run_alembic.ps1 "current"
 ```
 
 ---
 
-## 🛠️ Solução de Problemas
+## 🛠️ Solução de Problemas Rápida
 
-### Erro de CORS
-Se tiver problemas de CORS, verifique se o backend está configurado corretamente no `app/main.py`.
-
-### Porta em uso
-Se a porta 3000 ou 8000 estiver em uso:
-
-```powershell
-# Frontend - mudar porta
-npm run dev -- --port 3001
-
-# Backend - mudar porta
-python -m uvicorn app.main:app --reload --port 8001
-```
-
-### Dependências não instaladas
-
-```powershell
-# Frontend
-npm install
-
-# Backend
-pip install -r requirements.txt
-```
-
-### Problemas com Alembic
-
-#### Erro: "No module named alembic"
-O Alembic não está instalado no ambiente virtual.
-
-**Solução:**
-```powershell
-pip install -r requirements.txt
-```
-
-#### Erro: "sqlalchemy.exc.DatabaseError"
-Verifique se o banco de dados PostgreSQL está rodando e a conexão está configurada corretamente em `.env`.
-
-**Verificar/Configurar variáveis de ambiente:**
-```powershell
-# Arquivo .env deve conter:
-DATABASE_URL=postgresql+asyncpg://usuario:senha@localhost/insightutil
-```
-
-#### Erro: "No changes in schema detected"
-Alembic não encontrou mudanças para gerar uma migração.
-
-**Solução:**
-```powershell
-# Verifique se o arquivo de modelo foi alterado e salvo
-# Depois execute:
-alembic upgrade head
-```
-
----
-
-## 📝 Próximos Passos
-
-1. ✅ Backend configurado
-2. ✅ Frontend configurado
-3. ✅ Arquitetura MVC implementada
-4. ⬜ Adicionar autenticação (opcional)
-5. ⬜ Adicionar gráficos históricos (opcional)
-6. ⬜ Deploy em produção (opcional)
-
----
-
-## 📚 Documentação Completa
-
-Veja `README_FRONTEND.md` para documentação completa.
-
----
-
-**Desenvolvido com Vue.js 3 + FastAPI**
+- **Backend aborta no startup**: verifique se o serviço PostgreSQL está rodando e se a `DATABASE_URL` no `.env` está correta.
+- **Agente retorna `401 X-Admin-Bootstrap-Key inválida`**: configure `AGENT_BOOTSTRAP_KEY` no `.env` (ou use a `enrollment_key` da sua organização em `agente_settings.json`).
+- **Porta 3000 ou 8000 ocupada**: altere `API_PORT` ou `FRONTEND_PORT` no `.env`, ou encerre o processo conflitante.
+- **Documentação completa**: consulte [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md) e [GUIA_INSTALADORES_MSI.md](./GUIA_INSTALADORES_MSI.md).

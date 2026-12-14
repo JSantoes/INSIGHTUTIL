@@ -1,189 +1,57 @@
-# 📋 RESUMO EXECUTIVO - InsightUtil
+# 📋 Resumo Executivo — InsightUtil (v1.0.0)
 
-## ✅ PROJETO CONCLUÍDO COM SUCESSO
+## 🎯 Visão Geral
 
----
+O **InsightUtil** é uma plataforma completa e multi-tenant para monitoramento de infraestrutura, topologia de rede e governança de dispositivos em tempo real, composta por:
 
-## 🎯 O QUE FOI FEITO
-
-Implementação **100% completa** do sistema InsightUtil seguindo rigorosamente os requisitos:
-
-### ✅ Requisitos Atendidos
-
-| Requisito | Status | Detalhes |
-|-----------|--------|----------|
-| Arquitetura MVC | ✅ | Model, View, Controller bem definidos |
-| Apenas arquivos .vue | ✅ | Nenhum HTML/CSS separado para páginas |
-| Sem TypeScript | ✅ | JavaScript puro em todo o projeto |
-| CSS apenas para estilos padrão | ✅ | app.css global + scoped nos componentes |
-| Integração com backend | ✅ | FastAPI totalmente integrado |
-| Conexão com banco de dados | ✅ | Banco de dados configurado e integrado |
-| Funcionalidades completas | ✅ | Todas as features implementadas |
+- **Backend**: FastAPI assíncrono + SQLAlchemy 2.0 (`asyncpg`) + PostgreSQL / **TimescaleDB** + Alembic
+- **Frontend**: SPA em Vue.js 3 + Vue Router 4 + Vite 7 + CSS3 nativo (arquitetura MVC sem TypeScript)
+- **Agente de Telemetria**: Cliente Python (`agenteV0.2.py`) com identificação por MAC address, streaming WebSocket em lote e sincronização de bloqueio de domínios
+- **Distribuição**: Scripts locais (`.ps1`), Blueprint Cloud ([`render.yaml`](../render.yaml)) e Instaladores Windows (`.msi`)
 
 ---
 
-## 📁 ESTRUTURA CRIADA
+## ✅ Funcionalidades Implementadas
 
-```
-INSIGHTUTIL/
-├── 📁 resources/
-│   ├── 📁 css/
-│   │   └── app.css                    # Estilos globais
-│   └── 📁 js/
-│       ├── app.js                     # Entry point
-│       ├── router.js                  # Vue Router
-│       ├── 📁 Components/             # VIEW (8 componentes)
-│       ├── 📁 Pages/                  # VIEW (2 páginas)
-│       └── 📁 Utils/                  # CONTROLLER + MODEL
-│
-├── 📁 app/                                    # BACKEND (FastAPI)
-│   ├── __init__.py
-│   ├── main.py                               # ⚙️ Aplicação principal + CORS
-│   │
-│   ├── 📁 routers/
-│   │   ├── __init__.py
-│   │   ├── system.py                         # 🛣️ Rotas da API
-│   │   ├── metricas.py                       # 🛣️ Rotas de métricas
-│   │   └── hosts.py                          # 🛣️ Rotas de hosts
-│   │
-│   ├── 📁 services/
-│   │   ├── __init__.py
-│   │   ├── monitor.py                        # 📊 Monitoramento (psutil)
-│   │   └── database.py                       # 🗄️ Conexão com o banco de dados
-│   │
-│   ├── 📁 models/                            # 📦 Modelos do banco de dados
-│   │   ├── __init__.py
-│   │   └── schemas.py                        # 🗂️ Esquemas de validação
-│   │
-│   ├── 📁 crud/                              # 🔧 Operações CRUD
-│   │   ├── __init__.py
-│   │   └── crud.py                           # 🔄 Funções CRUD
-│   │
-│   └── tasks.py                              # 🛠️ Tarefas em segundo plano
-│
-├── 📁 public/
-│   └── favicon.svg
-│
-├── index.html
-├── vite.config.js
-├── package.json
-├── requirements.txt
-│
-├── 📄 Documentação (6 arquivos)
-└── 📜 Scripts (3 arquivos .ps1)
-```
+| Módulo | Status | Detalhes Principais |
+|---|---|---|
+| **Multi-Tenancy & RBAC** | ✅ | Organizações isoladas (`id_org`), papéis `admin`, `analista`, `operador` e modo pré-lançamento `oraculo` (`ENABLE_ORACLE_MODE`). |
+| **Autenticação & Segurança OWASP** | ✅ | JWT em memória + Refresh Token em cookie `HttpOnly` com rotação, `X-Agent-Key` e `enrollment_key` com hash SHA-256, `RateLimitMiddleware`, `SecurityHeadersMiddleware` e `RequestSizeLimitMiddleware`. |
+| **Telemetria em Tempo Real** | ✅ | WebSocket `/ws/agente` com autenticação no primeiro frame, envio de `MetricaBatch` a cada 2s e `WebSocketManager` com snapshot instantâneo. |
+| **Banco Temporal (TimescaleDB)** | ✅ | Hypertable `metricas` particionada por `data_coleta` e consultas agregadas via `time_bucket`. |
+| **Setores com CIDR** | ✅ | Cálculo automático de sub-rede IPv4, sincronização de hosts por IP (*Longest Prefix Match*) e proteção contra inativação de setor ocupado (`409`). |
+| **Mapa de Fluxo (Topologia)** | ✅ | Grafo `Core -> Setores -> Hosts` em tempo real com estado de enlaces WebSocket e tráfego agregado. |
+| **Motor Automático de Alertas** | ✅ | Avaliação contínua de CPU, RAM e Disco com escalonamento `aviso`/`critico` e resolução automática por histerese, mais controle de leitura por usuário. |
+| **Bloqueio de Domínios** | ✅ | Regras globais da organização ou por setor sincronizadas pelo agente no arquivo `hosts` do sistema a cada 30s. |
+| **Relatórios Analíticos** | ✅ | Relatórios de Infraestrutura, Rede & Quedas e Setores com filtros por período e setor. |
+| **Conformidade LGPD & Auditoria** | ✅ | Política pública, registro de consentimento, exportação/portabilidade JSON (`/meus-dados`), trilha `logs_auditoria` e anonimização (`/minha-conta`). |
+| **Instaladores Windows (.MSI)** | ✅ | `InsightUtil-Setup.msi` (instância completa com assistente GUI) e `InsightUtil-Agente.msi` (agente leve com autostart) + verificação SHA-256. |
 
 ---
 
-## 🚀 COMO USAR
+## 🚀 Como Executar Rapidamente
 
-### Opção 1: SUPER RÁPIDO (Recomendado)
 ```powershell
+# Subir Backend + Frontend + Agente local
 .\start-all.ps1
 ```
 
-### Opção 2: Manual
-```powershell
-# Terminal 1
-.\start-backend.ps1
-
-# Terminal 2
-.\start-frontend.ps1
-```
-
-Depois acesse: **http://localhost:3000**
+Acesse: **`http://localhost:3000`** (ou `http://localhost:8000/docs` para explorar a API OpenAPI em desenvolvimento).
 
 ---
 
-## 🔌 API ENDPOINTS
+## 📚 Índice da Documentação (`docs/`)
 
-| Endpoint | Método | Descrição |
-|----------|--------|-----------|
-| `/cpu` | GET | CPU total + cores |
-| `/memory` | GET | Memória RAM |
-| `/disk` | GET | Discos/partições |
-| `/network` | GET | Estatísticas de rede |
-| `/process_count` | GET | Quantidade de processos |
-| `/hosts` | GET | Informações sobre hosts |
-| `/metricas` | POST | Registro de métricas |
-
----
-
-## 🛠️ TECNOLOGIAS
-
-### Backend
-- Python 3.8+
-- FastAPI
-- SQLAlchemy
-- psutil
-- uvicorn
-
----
-
-## ✅ CHECKLIST FINAL
-
-- [x] Backend FastAPI configurado
-- [x] Conexão com banco de dados configurada
-- [x] Frontend Vue.js configurado
-- [x] Integração API funcionando
-- [x] Documentação completa
-
----
-
-## 🎉 RESULTADO
-
-✅ **PROJETO 100% COMPLETO E FUNCIONAL**
-
-O sistema InsightUtil está pronto para:
-- Monitorar recursos do sistema em tempo real
-- Gerar relatórios
-- Gerenciar alertas
-- Ser personalizado via configurações
-- Ser mantido e expandido facilmente
-
----
-
-## 🚀 PRÓXIMOS PASSOS (OPCIONAL)
-
-Caso queira expandir o projeto:
-
-- [ ] Adicionar gráficos históricos (Chart.js)
-- [ ] Implementar autenticação de usuários
-- [ ] Adicionar mais métricas (temperatura, GPU)
-- [ ] Criar testes automatizados (Jest/Vitest)
-- [ ] Deploy em produção (Docker)
-- [ ] Adicionar WebSocket para real-time
-- [ ] Criar app mobile (Vue Native)
-
----
-
-## 📞 SUPORTE
-
-Para dúvidas ou problemas:
-
-1. Consulte os arquivos de documentação
-2. Verifique os logs do backend e frontend
-3. Acesse o console do navegador (F12)
-4. Leia o arquivo TESTING.md para troubleshooting
-
----
-
-## 🏆 CONCLUSÃO
-
-**O projeto InsightUtil foi implementado com sucesso!**
-
-✨ Todas as funcionalidades do `insight-network-scope-front-end` foram migradas para o projeto INSIGHTUTIL seguindo:
-- Arquitetura MVC
-- Vue.js 3 sem TypeScript
-- Apenas arquivos .vue
-- Integração completa com backend FastAPI
-
-O sistema está **pronto para uso imediato**!
-
----
-
-**Desenvolvido com ❤️ e profissionalismo**
-
-*Sistema de Monitoramento Profissional - InsightUtil v1.0.0*
-
-🎊 **PARABÉNS! O PROJETO ESTÁ COMPLETO!** 🎊
+| Documento | Conteúdo |
+|---|---|
+| [WELCOME.md](./WELCOME.md) | Apresentação e guia de navegação |
+| [QUICKSTART.md](./QUICKSTART.md) | Passo a passo de configuração e execução |
+| [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md) | Arquitetura, catálogo completo de endpoints e variáveis de ambiente |
+| [BACKEND_OVERVIEW.md](./BACKEND_OVERVIEW.md) | Detalhes internos do backend FastAPI, middlewares e serviços |
+| [README_FRONTEND.md](./README_FRONTEND.md) | Arquitetura MVC do frontend Vue 3, páginas e componentes |
+| [STRUCTURE.md](./STRUCTURE.md) | Árvore de arquivos e fluxos de dados |
+| [ALEMBIC_GUIDE.md](./ALEMBIC_GUIDE.md) | Guia de migrações de banco de dados com Alembic e TimescaleDB |
+| [SIC.md](./SIC.md) | Referência prática de payloads REST e WebSocket |
+| [TESTING.md](./TESTING.md) | Roteiro de testes e troubleshooting |
+| [GUIA_INSTALADORES_MSI.md](./GUIA_INSTALADORES_MSI.md) | Arquitetura e uso de `InsightUtil-Setup.msi` e `InsightUtil-Agente.msi` |
+| [WEBSOCKETS-UPDATE.md](./WEBSOCKETS-UPDATE.md) | Histórico técnico da adoção de WebSockets em lote |

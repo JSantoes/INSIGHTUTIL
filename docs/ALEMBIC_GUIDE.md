@@ -1,238 +1,94 @@
-# 🗂️ Guia Completo do Alembic
+# 🗂️ Guia Completo do Alembic — InsightUtil
 
-## O que é Alembic?
-
-Alembic é uma ferramenta de migração de banco de dados para SQLAlchemy. Ela permite:
-- ✅ Versionar mudanças no esquema do banco de dados
-- ✅ Aplicar/reverter migrações automaticamente
-- ✅ Manter o banco de dados sincronizado com os modelos Python
+O **Alembic** gerencia o versionamento e as migrações do schema PostgreSQL + **TimescaleDB** do **InsightUtil**, mantendo o banco sincronizado com os modelos SQLAlchemy em `app/models/models.py`.
 
 ---
 
 ## 🚀 Início Rápido
 
-### Opção 1: Usar o Script (Recomendado)
+### Opção 1: Script PowerShell (Recomendado)
 
 ```powershell
-# Na raiz do projeto
+# Na raiz do projeto (aplica upgrade head por padrão)
 .\run_alembic.ps1
+
+# Ou passando outro comando Alembic:
+.\run_alembic.ps1 "current"
+.\run_alembic.ps1 "history"
 ```
+
+O script `run_alembic.ps1`:
+- Detecta automaticamente `venv` ou `.venv`
+- Verifica se o Alembic está instalado
+- Executa `alembic <comando>` com encoding UTF-8
 
 ### Opção 2: Comando Manual
 
 ```powershell
-# Ativar ambiente virtual
-.\venv\Scripts\Activate.ps1
-
-# Aplicar migrações
+.\.venv\Scripts\Activate.ps1
 alembic upgrade head
 ```
 
 ---
 
-## 📋 Comandos Alembic Principais
+## 📋 Histórico Atual de Migrações (`alembic/versions/`)
 
-### Aplicar Migrações
+| Arquivo | Escopo Principal |
+|---|---|
+| `0001_baseline.py` | Schema inicial, ENUMs, hypertable `metricas` (TimescaleDB) e índices |
+| `0002_add_default_timestamp_to_metricas_data_.py` | Default `now()` em `metricas.data_coleta` |
+| `20260527_2fa619fe216a_add_table_refreshtokens.py` | Tabela `refresh_tokens` para rotação JWT |
+| `20260603_add_mac_address_to_hosts.py` | Coluna `mac_address` única em `hosts` |
+| `20261006_0004_add_setores.py` | Tabela `setores` e FK `hosts.id_setor` (`ON DELETE SET NULL`) |
+| `20261016_0005_add_auth_constraints_and_agent_keys.py` | Constraints de autenticação e tabela `agent_keys` |
+| `20261201_0006_add_setor_cidr_and_dominios_bloqueados.py` | `cidr_block`/`capacidade_hosts` em `setores` e tabela `dominios_bloqueados` |
+| `20261202_0007_multi_tenant_oraculo_auditoria_lgpd.py` | Multi-tenancy (`organizacoes`), `logs_auditoria`, campos LGPD em `usuarios` e vínculos `id_org` |
 
+---
+
+## ⚙️ Como o `alembic/env.py` Funciona
+
+1. **Carregamento de `.env`**: utiliza `app/core/runtime_paths.py` (`load_app_env()`), funcionando tanto em desenvolvimento quanto em instâncias instaladas via `InsightUtil-Setup.msi`.
+2. **Normalização de Driver**: como o Alembic roda de forma síncrona, `env.py` converte automaticamente `DATABASE_URL` com `postgres://`, `postgresql://` ou `postgresql+asyncpg://` para `postgresql+psycopg2://`.
+3. **Filtro TimescaleDB**: `include_object` ignora schemas e tabelas internas do TimescaleDB (`_timescaledb_catalog`, `_timescaledb_internal`, `_hyper_*`, etc.) durante `--autogenerate`.
+
+---
+
+## 🔧 Fluxo de Trabalho para Novas Migrações
+
+### 1. Alterar o modelo em `app/models/models.py`
+*(Caso adicione ou altere ENUMs, mantenha `app/models/enums.py` sincronizado com os tipos do PostgreSQL.)*
+
+### 2. Gerar a migração
 ```powershell
-# Aplicar todas as migrações pendentes
+alembic revision --autogenerate -m "descricao_da_mudanca"
+```
+
+### 3. Revisar o arquivo gerado em `alembic/versions/`
+Verifique `upgrade()` e `downgrade()` antes de aplicar (especialmente alterações em ENUMs ou hypertables).
+
+### 4. Aplicar no banco
+```powershell
 alembic upgrade head
-
-# Aplicar uma migração específica
-alembic upgrade +2
-```
-
-### Reverter Migrações
-
-```powershell
-# Reverter última migração
-alembic downgrade -1
-
-# Reverter para uma versão específica
-alembic downgrade ae1027a6acf
-```
-
-### Visualizar Status
-
-```powershell
-# Ver versão atual do banco
-alembic current
-
-# Ver histórico de migrações
-alembic history
-
-# Ver histórico em formato detalhado
-alembic history --verbose
-```
-
-### Gerar Novas Migrações
-
-```powershell
-# Gerar migração automática baseada em mudanças nos modelos
-alembic revision --autogenerate -m "Descrição da mudança"
-
-# Gerar migração manual (para lógica customizada)
-alembic revision -m "Descrição da mudança"
 ```
 
 ---
 
-## 📁 Estrutura de Pastas
+## 📋 Comandos Principais
 
-```
-alembic/
-├── versions/                    # Arquivos de migração versionados
-│   ├── 0001_baseline.py
-│   ├── 0002_add_metricas_table.py
-│   └── ...
-├── env.py                       # Configuração de ambiente
-├── script.py.mako               # Template para gerar migrações
-└── alembic.ini                  # Configurações principais
-```
-
----
-
-## 🔧 Fluxo de Trabalho Típico
-
-### 1. Modificar um Modelo
-
-Arquivo: `app/models.py`
-
-```python
-class Metricas(Base):
-    __tablename__ = "metricas"
-    
-    id = Column(UUID, primary_key=True)
-    host = Column(String, primary_key=True)
-    valor = Column(Float)  # ← NOVO CAMPO
-    timestamp = Column(DateTime, primary_key=True)
-```
-
-### 2. Gerar Migração
-
-```powershell
-alembic revision --autogenerate -m "Adicionar campo valor na tabela metricas"
-```
-
-### 3. Revisar Migração
-
-Arquivo gerado: `alembic/versions/0003_adicionar_campo_valor.py`
-
-```python
-def upgrade() -> None:
-    op.add_column('metricas', sa.Column('valor', sa.Float(), nullable=True))
-
-def downgrade() -> None:
-    op.drop_column('metricas', 'valor')
-```
-
-### 4. Aplicar Migração
-
-```powershell
-alembic upgrade head
-```
+| Comando | Descrição |
+|---|---|
+| `alembic current` | Mostra a revisão atual aplicada no banco |
+| `alembic history --verbose` | Lista histórico completo de revisões |
+| `alembic upgrade head` | Aplica todas as migrações pendentes |
+| `alembic upgrade +1` | Aplica apenas a próxima revisão |
+| `alembic downgrade -1` | Reverte a última revisão |
+| `alembic stamp head` | Marca o banco na revisão mais recente sem executar SQL |
 
 ---
 
 ## ⚠️ Solução de Problemas
 
-### Erro: "No module named alembic"
-
-**Causa:** Alembic não está instalado no ambiente virtual.
-
-**Solução:**
-```powershell
-pip install -r requirements.txt
-```
-
-### Erro: "sqlalchemy.exc.DatabaseError"
-
-**Causa:** Banco de dados não está acessível.
-
-**Solução:**
-```powershell
-# Verificar .env
-cat .env
-
-# Verificar conexão PostgreSQL
-# Certifique-se que PostgreSQL está rodando
-```
-
-### Erro: "No changes in schema detected"
-
-**Causa:** Alembic não encontrou mudanças nos modelos.
-
-**Solução:**
-```powershell
-# Verifique se o arquivo foi salvo
-# Gere uma migração vazia se necessário
-alembic revision -m "Descrição da mudança"
-
-# Edite manualmente o arquivo gerado em alembic/versions/
-```
-
-### Conflito de Migrações
-
-**Causa:** Duas migrações foram geradas simultaneamente.
-
-**Solução:**
-1. Identifique as migrações conflitantes em `alembic/versions/`
-2. Merge manualmente ou delete uma delas
-3. Execute: `alembic upgrade head`
-
----
-
-## 📚 Boas Práticas
-
-### ✅ Recomendado
-
-- ✅ Sempre usar `--autogenerate` para mudanças simples
-- ✅ Revisar migrações geradas antes de aplicar
-- ✅ Usar mensagens descritivas (`-m "Descrição clara"`)
-- ✅ Testar migrações em um banco de dados de desenvolvimento
-- ✅ Commit de migrações no Git junto com o código
-
-### ❌ Não Recomendado
-
-- ❌ Não editar migrações já aplicadas
-- ❌ Não deletar arquivos de migração
-- ❌ Não pular versões ao fazer downgrade
-- ❌ Não modificar diretamente o banco sem migração
-
----
-
-## 🔐 Configuração de Variáveis de Ambiente
-
-Crie um arquivo `.env` na raiz do projeto:
-
-```env
-DATABASE_URL=URL conexão
-```
-
-**Importante:**
-- O usuário deve ter permissões para criar/modificar tabelas
-- O banco de dados deve existir previamente
-- Para desenvolvimento, pode usar `postgres:postgres` como credenciais padrão
-
----
-
-## 📖 Referências
-
-- [Documentação Oficial Alembic](https://alembic.sqlalchemy.org/)
-- [SQLAlchemy Models](https://docs.sqlalchemy.org/en/20/)
-- [Guia PostgreSQL](https://www.postgresql.org/docs/)
-
----
-
-## 💡 Dicas Rápidas
-
-| Comando | Descrição |
-|---------|-----------|
-| `alembic current` | Ver versão atual |
-| `alembic history` | Ver histórico completo |
-| `alembic upgrade +1` | Aplicar próxima migração |
-| `alembic downgrade -1` | Reverter última migração |
-| `alembic stamp head` | Marcar como atualizado sem aplicar |
-
----
-**Precisa de ajuda?** Consulte este guia ou execute `alembic --help`
+- **Erro de conexão / `DatabaseError`**: confirme que o PostgreSQL está ativo, o banco existe e `DATABASE_URL` no `.env` está correta.
+- **`No module named alembic`**: ative o ambiente virtual e execute `pip install -r requirements.txt`.
+- **Em produção (Render / MSI)**: no Render (`render.yaml`) e no `InsightUtil-Setup.msi`, `alembic upgrade head` é executado automaticamente antes de iniciar o Uvicorn.

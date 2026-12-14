@@ -1,434 +1,193 @@
-# InsightUtil - Backend API Documentation
+# 📡 Referência da API REST & WebSocket — InsightUtil
 
-## Project Overview
+Documentação prática de payloads, headers e respostas dos principais módulos da API **InsightUtil**.
 
-InsightUtil é um sistema de monitoramento em tempo real desenvolvido com **FastAPI** e **SQLAlchemy** que coleta e gerencia métricas de sistema usando a biblioteca `psutil`. O backend fornece endpoints REST para:
-
-- ✅ **Monitoramento de Sistema**: CPU, Memória, Disco, Rede, Processos
-- ✅ **Gerenciamento de Hosts**: Registro e rastreamento de hosts
-- ✅ **Coleta de Métricas**: Armazenamento assíncrono em PostgreSQL/TimescaleDB
-- ✅ **Alertas**: Sistema de alertas por métrica e nível de severidade
-
-## Project Structure
-
-```
-app/
-├── __init__.py
-├── main.py                          # Aplicação FastAPI + CORS + Lifespan
-├── models.py                        # Modelos SQLAlchemy (Host, Metrica, Alerta)
-├── schemas.py                       # Esquemas Pydantic para validação
-├── database.py                      # Configuração AsyncSessionLocal
-├── tasks.py                         # Worker assíncrono
-├── crud.py                          # Operações CRUD (opcional)
-│
-├── routers/
-│   ├── __init__.py
-│   ├── system.py                    # Endpoints de monitoramento
-│   ├── metricas.py                  # Endpoints /api/v1/metricas
-│   └── hosts.py                     # Endpoints /api/v1/hosts
-│
-├── services/
-│   ├── __init__.py
-│   └── monitor.py                   # Serviço psutil
-│
-└── models/
-    ├── __init__.py
-    ├── enums.py                     # TipoMetricaEnum, UnidadeEnum, etc
-    └── models.py                    # Import alternativo
-```
-
-## Setup Instructions
-
-### 1. Criar e Ativar Ambiente Virtual
-
-```powershell
-# Navegar até o diretório do projeto
-cd C:\Users\João\Documents\INSIGHTUTIL
-
-# Criar ambiente virtual
-python -m venv .venv
-
-# Ativar (Windows PowerShell)
-.\.venv\Scripts\Activate.ps1
-
-# Ativar (Windows CMD)
-.\.venv\Scripts\activate.bat
-
-# Ativar (Linux/Mac)
-source .venv/bin/activate
-```
-
-### 2. Instalar Dependências
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Configurar Banco de Dados
-
-Crie um arquivo `.env` na raiz do projeto:
-
-```env
-DATABASE_URL=postgresql+asyncpg://usuario:senha@localhost:5432/insightutil
-```
-
-## Usage - Iniciando o Backend
-
-### Opção 1: Com Script PowerShell (Recomendado)
-
-```powershell
-.\start-backend.ps1
-```
-
-### Opção 2: Comando Direto
-
-```bash
-python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-O servidor estará disponível em: `http://localhost:8000`
-
-## 🌐 API Endpoints
-
-### 🖥️ Monitoramento do Sistema (sem autenticação)
-
-Todos os endpoints retornam dados em tempo real do sistema.
-
-#### GET `/cpu`
-```bash
-curl http://localhost:8000/cpu
-```
-**Response:**
-```json
-{
-  "cpu_percent": 45.2,
-  "per_cpu": [22.1, 68.3],
-  "cores": 2
-}
-```
-
-#### GET `/memory`
-```bash
-curl http://localhost:8000/memory
-```
-**Response:**
-```json
-{
-  "total": 16384,
-  "used": 8192,
-  "available": 8192,
-  "percent": 50.0
-}
-```
-
-#### GET `/disk`
-```bash
-curl http://localhost:8000/disk
-```
-**Response:**
-```json
-[
-  {
-    "device": "C:\\",
-    "total": 500000000000,
-    "used": 250000000000,
-    "free": 250000000000,
-    "percent": 50.0
-  }
-]
-```
-
-#### GET `/network`
-```bash
-curl http://localhost:8000/network
-```
-**Response:**
-```json
-{
-  "bytes_sent": 1000000,
-  "bytes_recv": 5000000
-}
-```
-
-#### GET `/process_count`
-```bash
-curl http://localhost:8000/process_count
-```
-**Response:**
-```json
-{
-  "process_count": 125
-}
-```
+- **Base URL (Dev)**: `http://localhost:8000`
+- **Swagger / ReDoc (quando `ENV != production`)**: `http://localhost:8000/docs` e `http://localhost:8000/redoc`
 
 ---
 
-### 🏠 Gerenciamento de Hosts
+## 1. Convenções de Autenticação
 
-#### POST `/api/v1/hosts/registrar`
-Registra um novo host no sistema (sem duplicatas).
+| Contexto | Header / Mecanismo | Uso |
+|---|---|---|
+| **Usuário Web** | `Authorization: Bearer <access_token>` | Endpoints de painel (`/api/v1/hosts/`, `/setores/`, `/alertas/`, `/relatorios/`, etc.) |
+| **Refresh de Sessão** | Cookie `HttpOnly` `refresh_token` | `POST /auth/refresh` e `POST /auth/logout` |
+| **Bootstrap de Agente** | `X-Admin-Bootstrap-Key: <enrollment_key \| AGENT_BOOTSTRAP_KEY>` | `POST /api/v1/hosts/registrar`, `GET /api/v1/hosts/validar-mac`, `POST /auth/agent-key` |
+| **Agente Autenticado** | `X-Agent-Key: <api_key>` | `POST /api/v1/metricas/`, `GET /api/v1/dominios-bloqueados/agente/ativos` |
 
-```bash
-curl -X POST http://localhost:8000/api/v1/hosts/registrar \
-  -H "Content-Type: application/json" \
-  -d '{
-    "nome": "PC-João",
-    "ip": "192.168.1.100",
-    "sistema_operacional": "Windows 11",
-    "ram_total_gb": 16,
-    "cpu_modelo": "Intel i7-10700K",
-    "cpu_nucleos": 8,
-    "armazenamento_total_gb": 500,
-    "gpu_modelo": "NVIDIA RTX 2080"
-  }'
-```
+---
 
-**Response:**
+## 2. Saúde & Autenticação
+
+### `GET /api/v1/health`
 ```json
 {
-  "mensagem": "Host registado com sucesso",
+  "status": "ok",
+  "version": "1.0.0"
+}
+```
+
+### `POST /auth/signup-instancia`
+Cria uma organização e seu primeiro usuário `admin` (ou `oraculo` conforme `ENABLE_ORACLE_MODE` / `ORACLE_EMAIL`).
+```json
+{
+  "nome_organizacao": "Minha Empresa",
+  "nome": "João Silva",
+  "email": "joao@empresa.com",
+  "senha": "SenhaForte123",
+  "consentimento_lgpd": true,
+  "origem_instalacao": "web"
+}
+```
+**Resposta (`201 Created`):**
+```json
+{
+  "access_token": "eyJ...",
+  "token_type": "bearer",
+  "papel": "admin",
+  "nome": "João Silva",
+  "id_org": 1,
+  "organizacao_nome": "Minha Empresa",
+  "enrollment_key": "iu_...",
+  "enrollment_key_prefix": "iu_xxxx"
+}
+```
+
+### `POST /auth/login`
+```json
+{
+  "email": "joao@empresa.com",
+  "senha": "SenhaForte123"
+}
+```
+
+### `POST /auth/agent-key`
+Emite uma nova chave `X-Agent-Key` para o host (requer `X-Admin-Bootstrap-Key` ou usuário `admin`).
+```json
+{
   "id_host": 1
 }
 ```
 
-#### POST `/api/v1/hosts/`
-Cria um novo host com resposta completa.
+---
 
-```bash
-curl -X POST http://localhost:8000/api/v1/hosts/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "nome": "PC-João",
-    "ip": "192.168.1.100",
-    "sistema_operacional": "Windows 11",
-    "ram_total_gb": 16,
-    "cpu_modelo": "Intel i7-10700K",
-    "cpu_nucleos": 8,
-    "armazenamento_total_gb": 500,
-    "gpu_modelo": "NVIDIA RTX 2080"
-  }'
+## 3. Hosts & Topologia (`/api/v1/hosts`)
+
+### `POST /api/v1/hosts/registrar`
+Header obrigatório: `X-Admin-Bootstrap-Key`
+```json
+{
+  "nome": "ESTACAO-01",
+  "ip": "192.168.10.25",
+  "sistema_operacional": "Windows 11",
+  "ram_total_gb": 16,
+  "cpu_modelo": "Intel Core i7-12700",
+  "cpu_nucleos": 12,
+  "armazenamento_total_gb": 512,
+  "gpu_modelo": "NVIDIA RTX 3060",
+  "mac_address": "AA:BB:CC:DD:EE:FF"
+}
+```
+**Resposta:**
+```json
+{
+  "mensagem": "Host registado com sucesso",
+  "id_host": 1,
+  "id_setor": 2,
+  "id_org": 1
+}
+```
+*(Se houver um setor ativo com `cidr_block` compatível com o IP, `id_setor` é preenchido automaticamente.)*
+
+### `GET /api/v1/hosts/validar-mac?mac_address=AA:BB:CC:DD:EE:FF`
+Header obrigatório: `X-Admin-Bootstrap-Key` ou `X-Agent-Key`.
+
+### `PATCH /api/v1/hosts/{id_host}/setor`
+```json
+{
+  "id_setor": 2
+}
 ```
 
-**Response:**
+### `GET /api/v1/hosts/topologia`
+Retorna `resumo`, `nodes` (`core`, `setor`, `host`) e `edges` (`core_setor`, `setor_host`) com métricas e status WebSocket em tempo real.
+
+---
+
+## 4. Métricas (`/api/v1/metricas`)
+
+Valores válidos para `tipo_metrica` (`TipoMetricaEnum`):
+`cpu_uso`, `ram_uso`, `disco_uso`, `rede_download`, `rede_upload`, `processos_total`.
+
+Valores válidos para `unidade` (`UnidadeEnum`):
+`percentual`, `gb`, `mb`, `kbps`, `quantidade`.
+
+### `POST /api/v1/metricas/`
+Header obrigatório: `X-Agent-Key`
 ```json
 {
   "id_host": 1,
-  "nome": "PC-João",
-  "ip": "192.168.1.100",
-  "sistema_operacional": "Windows 11",
-  "ram_total_gb": 16,
-  "cpu_modelo": "Intel i7-10700K",
-  "cpu_nucleos": 8,
-  "armazenamento_total_gb": 500,
-  "gpu_modelo": "NVIDIA RTX 2080",
-  "criado_em": "2026-05-20T10:30:00",
-  "ativo": true
+  "tipo_metrica": "cpu_uso",
+  "valor": 42.5,
+  "unidade": "percentual"
 }
 ```
 
----
+### `GET /api/v1/metricas/ultimas/{id_host}`
+Retorna o snapshot mais recente de cada tipo de métrica, além de `ws_conectado` e `status`.
 
-### 📊 Gerenciamento de Métricas
-
-#### POST `/api/v1/metricas/`
-Enfileira uma métrica para gravação assíncrona no banco de dados.
-
-```bash
-curl -X POST http://localhost:8000/api/v1/metricas/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "id_host": 1,
-    "tipo_metrica": "cpu",
-    "valor": 45.2,
-    "unidade": "percent"
-  }'
-```
-
-**Response:**
-```json
-{
-  "status": "sucesso",
-  "mensagem": "Métrica enfileirada para gravação segura."
-}
-```
-
-#### GET `/api/v1/metricas/`
-Lista todas as métricas com paginação.
-
-```bash
-curl "http://localhost:8000/api/v1/metricas/?skip=0&limit=100"
-```
-
-**Response:**
-```json
-[
-  {
-    "id_metrica": 1,
-    "id_host": 1,
-    "tipo_metrica": "cpu",
-    "valor": 45.2,
-    "unidade": "percent",
-    "data_coleta": "2026-05-20T10:30:00"
-  },
-  {
-    "id_metrica": 2,
-    "id_host": 1,
-    "tipo_metrica": "memory",
-    "valor": 8192,
-    "unidade": "mb",
-    "data_coleta": "2026-05-20T10:30:05"
-  }
-]
-```
-
-#### GET `/api/v1/metricas/host/{id_host}`
-Lista todas as métricas de um host específico.
-
-```bash
-curl "http://localhost:8000/api/v1/metricas/host/1?skip=0&limit=100"
-```
-
-**Response:**
-```json
-[
-  {
-    "id_metrica": 1,
-    "id_host": 1,
-    "tipo_metrica": "cpu",
-    "valor": 45.2,
-    "unidade": "percent",
-    "data_coleta": "2026-05-20T10:30:00"
-  }
-]
-```
+### `GET /api/v1/metricas/setor/{id_setor}?desde=2026-12-01T00:00:00&bucket=5 minutes`
+Agregação temporal via TimescaleDB `time_bucket` (`1 minute`, `5 minutes`, `15 minutes`, `1 hour`).
 
 ---
 
-## 📦 Modelos do Banco de Dados
+## 5. WebSocket de Telemetria (`WS /ws/agente`)
 
-### Host
-```python
-class Host:
-    id_host: int (PK)
-    nome: str
-    ip: INET
-    sistema_operacional: str
-    ram_total_gb: int
-    cpu_modelo: str
-    cpu_nucleos: int
-    armazenamento_total_gb: int
-    gpu_modelo: str (nullable)
-    criado_em: datetime
-    ativo: bool
-```
-
-### Metrica
-```python
-class Metrica:
-    id_metrica: int (PK)
-    id_host: int (FK → Host)
-    tipo_metrica: enum (cpu, memory, disk, network, process)
-    valor: float
-    unidade: enum (percent, mb, gb, kbps, mbps)
-    data_coleta: datetime (PK para TimescaleDB)
-```
-
-### Alerta
-```python
-class Alerta:
-    id_alerta: int (PK)
-    id_host: int (FK → Host)
-    tipo_metrica: enum
-    nivel: enum (critico, aviso, info)
-    descricao: str
-    valor_disparo: float (nullable)
-    status: enum (ativo, resolvido)
-    criado_em: datetime
-    resolvido_em: datetime (nullable)
-```
+1. **Conexão**: `ws://localhost:8000/ws/agente?id_host=1` (ou `wss://...` em HTTPS).
+2. **Autenticação (1º frame, timeout 15s)**:
+   ```json
+   {
+     "auth": {
+       "x_agent_key": "sua_agent_key"
+     }
+   }
+   ```
+   Resposta esperada: `{"status": "autenticado"}`.
+3. **Envio contínuo de lotes (`MetricaBatch`)**:
+   ```json
+   {
+     "id_host": 1,
+     "metricas": [
+       {"tipo_metrica": "cpu_uso", "valor": 28.4, "unidade": "percentual"},
+       {"tipo_metrica": "ram_uso", "valor": 61.2, "unidade": "percentual"},
+       {"tipo_metrica": "disco_uso", "valor": 48.0, "unidade": "percentual"},
+       {"tipo_metrica": "processos_total", "valor": 178, "unidade": "quantidade"},
+       {"tipo_metrica": "rede_download", "valor": 320.5, "unidade": "kbps"},
+       {"tipo_metrica": "rede_upload", "valor": 84.1, "unidade": "kbps"}
+     ]
+   }
+   ```
+   Resposta esperada: `{"status": "sucesso", "id_host": 1, "quantidade": 6}`.
+4. **Encerramento gracioso**: enviar `{"action": "disconnect"}`.
 
 ---
 
-## 🔑 Enums Utilizados
+## 6. Setores, Alertas, Domínios e Relatórios
 
-### TipoMetricaEnum
-- `cpu` - Uso de CPU
-- `memory` - Uso de memória
-- `disk` - Uso de disco
-- `network` - Estatísticas de rede
-- `process` - Contagem de processos
-
-### UnidadeEnum
-- `percent` - Percentual
-- `mb` - Megabytes
-- `gb` - Gigabytes
-- `kbps` - Kilobits por segundo
-- `mbps` - Megabits por segundo
-
-### AlertaNivelEnum
-- `critico` - Nível crítico
-- `aviso` - Nível aviso
-- `info` - Nível informativo
-
-### AlertaStatusEnum
-- `ativo` - Alerta ativo
-- `resolvido` - Alerta resolvido
-
----
-
-## 🛠️ Configuração CORS
-
-O backend está configurado para aceitar requisições de:
-- `http://localhost:3000` (Frontend local)
-- `http://127.0.0.1:3000` (Frontend localhost)
-
----
-
-## 🧪 Teste Rápido
-
-```powershell
-# Teste se a API está respondendo
-Invoke-WebRequest -Uri "http://localhost:8000/cpu" -Method GET
-
-# Teste com curl
-curl http://localhost:8000/cpu
-```
-
----
-
-## 📝 Variáveis de Ambiente
-
-Crie um arquivo `.env` na raiz:
-
-```env
-# Banco de Dados
-DATABASE_URL=postgresql+asyncpg://usuario:senha@localhost:5432/insightutil
-
-# FastAPI
-DEBUG=true
-LOG_LEVEL=info
-```
-
----
-
-## 📚 Tecnologias
-
-| Tecnologia | Versão | Descrição |
-|------------|--------|-----------|
-| Python | 3.8+ | Linguagem |
-| FastAPI | Latest | Framework web |
-| SQLAlchemy | 2.0+ | ORM |
-| psutil | Latest | Monitoramento do sistema |
-| uvicorn | Latest | Servidor ASGI |
-| PostgreSQL | 12+ | Banco de dados |
-| asyncpg | Latest | Driver async PostgreSQL |
-
----
-
-## 📄 License
-
-Este projeto é licenciado sob a **MIT License**. Veja o arquivo LICENSE para mais detalhes.
-
----
-
-**Desenvolvido com ❤️ usando FastAPI + SQLAlchemy + PostgreSQL**
+- **Setores (`/api/v1/setores`)**:
+  - `POST /api/v1/setores/calcular-cidr`: calcula sub-rede a partir de `ip_base` + `quantidade_dispositivos` ou `cidr_block`.
+  - `POST /api/v1/setores/{id_setor}/sincronizar-hosts`: vincula hosts da organização cujo IP pertence ao CIDR do setor.
+- **Alertas (`/api/v1/alertas`)**:
+  - `GET/PUT /api/v1/alertas/limiares`: consulta/ajusta `cpu_threshold`, `memory_threshold`, `disk_threshold`.
+  - `GET /api/v1/alertas/resumo`: contadores de alertas ativos e não lidos para o sino da barra superior.
+  - `PATCH /api/v1/alertas/{id_alerta}/status`: altera entre `ativo`, `resolvido`, `ignorado`.
+- **Domínios Bloqueados (`/api/v1/dominios-bloqueados`)**:
+  - `POST /api/v1/dominios-bloqueados/`: bloqueia domínio para toda a organização (`id_setor: null`) ou setor específico.
+  - `GET /api/v1/dominios-bloqueados/agente/ativos` (`X-Agent-Key`): consumido pelo agente a cada 30s.
+- **Relatórios (`/api/v1/relatorios`)**:
+  - `GET /api/v1/relatorios/infraestrutura?periodo=24h`
+  - `GET /api/v1/relatorios/rede?periodo=24h`
+  - `GET /api/v1/relatorios/setores?periodo=24h`
+- **LGPD (`/api/v1/lgpd`)**:
+  - `GET /api/v1/lgpd/politica`, `POST /api/v1/lgpd/consentimento`, `GET /api/v1/lgpd/meus-dados`, `GET /api/v1/lgpd/auditoria`, `DELETE /api/v1/lgpd/minha-conta`.
