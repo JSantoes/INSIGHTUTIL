@@ -190,7 +190,7 @@ executables = [
 
 setup(
     name="InsightUtil",
-    version="1.0.0",
+    version="1.1.0",
     description="Plataforma InsightUtil de monitoramento de rede e hosts em tempo real",
     author="InsightUtil",
     options={

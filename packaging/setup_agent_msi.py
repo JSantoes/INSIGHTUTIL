@@ -124,7 +124,7 @@ executables = [
 
 setup(
     name="InsightUtil Agente",
-    version="1.0.0",
+    version="1.1.0",
     description="Agente Windows de telemetria em tempo real do InsightUtil",
     author="InsightUtil",
     options={

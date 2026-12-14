@@ -165,7 +165,7 @@ def _read_default_config() -> dict:
 class InsightUtilAgentGUI:
     def __init__(self, root: tk.Tk, start_minimized: bool = False):
         self.root = root
-        self.root.title("InsightUtil Agente — Telemetria em Tempo Real")
+        self.root.title("InsightUtil Agente v1.1.0 — Telemetria em Tempo Real")
         self.root.geometry("640x560")
         self.root.minsize(580, 500)
         self.root.configure(bg=BG_BODY)
@@ -286,7 +286,7 @@ class InsightUtilAgentGUI:
         main = tk.Frame(self.root, bg=BG_BODY)
         main.pack(fill="both", expand=True, padx=18, pady=16)
 
-        tk.Label(main, text="// AGENTE DE TELEMETRIA WINDOWS", bg=BG_BODY, fg=LIME, font=("Consolas", 10, "bold")).pack(anchor="w")
+        tk.Label(main, text="// AGENTE DE TELEMETRIA WINDOWS · v1.1.0", bg=BG_BODY, fg=LIME, font=("Consolas", 10, "bold")).pack(anchor="w")
         tk.Label(main, text="InsightUtil Agente_", bg=BG_BODY, fg=TEXT_PRIMARY, font=("Consolas", 18, "bold")).pack(anchor="w", pady=(2, 10))
 
         # Card Conexão

@@ -138,6 +138,13 @@ if (-not $SkipBuild) {
             Write-Host (U "[0/5] Configura\u00e7\u00e3o embutida (default_config.json) preparada para os MSIs.") -ForegroundColor Yellow
         }
 
+        # 0b. Limpa artefatos de build anteriores para nunca empacotar binarios antigos
+        foreach ($staleDir in @((Join-Path $projectRoot "installers\build"), (Join-Path $projectRoot "build"))) {
+            if (Test-Path $staleDir) {
+                Remove-Item -Path $staleDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
         # 1. Build do frontend Vue (dist/)
         Write-Host (U "[1/5] Compilando frontend Vue (npm run build)...") -ForegroundColor Yellow
         npm run build

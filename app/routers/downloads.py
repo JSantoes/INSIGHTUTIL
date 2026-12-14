@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/v1/downloads", tags=["Downloads"])
 
 AGENT_MSI_NAME = "InsightUtil-Agente.msi"
 SETUP_MSI_NAME = "InsightUtil-Setup.msi"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 _SHA_CACHE: dict[tuple[str, float, int], str] = {}
 
