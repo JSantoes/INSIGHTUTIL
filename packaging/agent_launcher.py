@@ -214,6 +214,7 @@ class InsightUtilAgentGUI:
         return {}
 
     def _save_settings(self) -> dict:
+        previous = self._read_settings()
         raw_url = self.var_server_url.get().strip().rstrip("/")
         if raw_url and not raw_url.startswith(("http://", "https://")):
             raw_url = f"http://{raw_url}"
@@ -225,6 +226,18 @@ class InsightUtilAgentGUI:
             "bootstrap_key": self.var_bootstrap_key.get().strip(),
             "autostart": bool(self.var_autostart.get()),
         }
+        # Se a URL ou a chave de vínculo mudou, limpa o cache antigo de X-Agent-Key
+        # para garantir que o dispositivo se vincule imediatamente à nova conta/organização.
+        if (
+            previous.get("server_url") != data["server_url"]
+            or previous.get("bootstrap_key") != data["bootstrap_key"]
+        ):
+            cache_file = self.data_dir / "agente_config.json"
+            if cache_file.is_file():
+                try:
+                    cache_file.unlink()
+                except OSError:
+                    pass
         self.settings_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         _set_windows_autostart(data["autostart"])
         return data

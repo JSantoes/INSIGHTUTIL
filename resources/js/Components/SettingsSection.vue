@@ -660,9 +660,9 @@
               <strong v-if="ultimaChaveOrg" class="cp-v accent">{{ ultimaChaveOrg }}</strong>
               <strong v-else class="cp-v">
                 {{
-                  instaladoresInfo.enrollment_key_prefix
-                    ? `Ativa (${instaladoresInfo.enrollment_key_prefix})`
-                    : (instaladoresInfo.bootstrap_key ? 'Chave Global Configurada' : 'Clique abaixo para gerar sua chave')
+                  instaladoresInfo.enrollment_key_configurada
+                    ? 'Chave configurada — clique abaixo para gerar e copiar uma nova chave completa'
+                    : 'Clique abaixo para gerar sua chave de acesso'
                 }}
               </strong>
               <div class="form-actions" style="margin-top: 6px;">
@@ -677,11 +677,11 @@
                 <button
                   v-if="instaladoresInfo.pode_gerar_chave_org"
                   type="button"
-                  class="btn btn-secondary btn-sm"
+                  :class="['btn', 'btn-sm', ultimaChaveOrg ? 'btn-secondary' : 'btn-primary']"
                   :disabled="rotacionandoChave"
                   @click="rotacionarChaveOrg"
                 >
-                  {{ rotacionandoChave ? 'Gerando...' : 'Gerar / Rotacionar Chave de Tutela' }}
+                  {{ rotacionandoChave ? 'Gerando...' : (ultimaChaveOrg ? 'Gerar Nova Chave' : 'Gerar Chave de Acesso') }}
                 </button>
                 <button
                   v-if="instaladoresInfo.bootstrap_key"

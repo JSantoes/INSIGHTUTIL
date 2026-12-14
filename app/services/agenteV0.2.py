@@ -18,6 +18,7 @@ import os
 import sys
 import time
 import json
+import hashlib
 import socket
 import logging
 import platform
@@ -234,27 +235,37 @@ def sincronizar_dominios_bloqueados(ultimo_conjunto=None):
     return dominios
 
 
-def ler_api_key_cache():
+def _bootstrap_fingerprint() -> str:
+    """Identificador curto da combinação URL + chave de vínculo ativa."""
+    raw = f"{URL_BASE.strip().lower()}|{BOOTSTRAP_KEY.strip()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def ler_cache_config() -> dict:
     if os.path.exists(ARQUIVO_CONFIG):
         try:
-            with open(ARQUIVO_CONFIG, "r") as f:
-                dados = json.load(f)
-                chave = dados.get("api_key")
-                if chave:
-                    return chave
+            with open(ARQUIVO_CONFIG, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
         except Exception:
             pass
-    return ""
+    return {}
+
+
+def ler_api_key_cache():
+    return ler_cache_config().get("api_key") or ""
 
 
 def salvar_config_cache(id_host, mac_address, interface_name, api_key):
     try:
-        with open(ARQUIVO_CONFIG, "w") as f:
+        with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
             json.dump({
                 "id_host": id_host,
                 "mac_address": mac_address,
                 "interface": interface_name,
                 "api_key": api_key,
+                "bootstrap_fp": _bootstrap_fingerprint(),
             }, f, indent=2)
     except Exception as e:
         logger.warning(f"Não foi possível salvar cache em {ARQUIVO_CONFIG}: {e}")
@@ -273,17 +284,11 @@ def solicitar_nova_agent_key(id_host):
     )
     resp_key.raise_for_status()
     nova_chave = resp_key.json()["api_key"]
-    if os.path.exists(ARQUIVO_CONFIG):
-        try:
-            with open(ARQUIVO_CONFIG, "r") as f:
-                dados = json.load(f)
-        except Exception:
-            dados = {}
-    else:
-        dados = {}
+    dados = ler_cache_config()
     dados["id_host"] = id_host
     dados["api_key"] = nova_chave
-    with open(ARQUIVO_CONFIG, "w") as f:
+    dados["bootstrap_fp"] = _bootstrap_fingerprint()
+    with open(ARQUIVO_CONFIG, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2)
     return nova_chave
  
@@ -426,8 +431,17 @@ def auto_registrar(raise_on_error: bool = False):
     
     logger.info(f"MAC Address obtido: {mac_real} (Interface: {interface_name})")
 
-    api_key = ler_api_key_cache()
+    cache_cfg = ler_cache_config()
+    api_key = cache_cfg.get("api_key") or ""
+    cached_fp = cache_cfg.get("bootstrap_fp") or ""
+    current_fp = _bootstrap_fingerprint()
     headers_bootstrap = {"X-Admin-Bootstrap-Key": BOOTSTRAP_KEY} if BOOTSTRAP_KEY else {}
+
+    # Se o usuário alterou a chave de vínculo ou a URL do servidor, ignora o cache antigo
+    # para garantir que o host seja vinculado à nova organização / conta Admin.
+    if BOOTSTRAP_KEY and api_key and cached_fp != current_fp:
+        logger.info("Nova chave de vínculo ou URL detectada. Reautenticando dispositivo na organização...")
+        api_key = ""
 
     if api_key:
         try:

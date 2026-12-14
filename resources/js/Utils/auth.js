@@ -52,6 +52,9 @@ export async function login(email, senha) {
   const data = await resp.json();
   accessToken = data.access_token;
   sessionChecked = true;
+  try {
+    sessionStorage.removeItem('insightutil_new_enrollment_key');
+  } catch (_) {}
   return data;
 }
 
@@ -93,6 +96,9 @@ export async function logoutAll() {
   const currentToken = accessToken;
   accessToken = null;
   sessionChecked = true;
+  try {
+    sessionStorage.removeItem('insightutil_new_enrollment_key');
+  } catch (_) {}
   if (currentToken) {
     try {
       await fetch(`${baseUrl}/auth/logout-all`, {
@@ -109,6 +115,9 @@ export async function logout() {
   const currentToken = accessToken;
   accessToken = null;
   sessionChecked = true;
+  try {
+    sessionStorage.removeItem('insightutil_new_enrollment_key');
+  } catch (_) {}
 
   if (currentToken) {
     try {

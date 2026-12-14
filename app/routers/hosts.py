@@ -12,6 +12,8 @@ from app.core.dependencies import (
     require_papel,
 )
 from app.core.tenant import assert_same_org, resolve_org_scope
+from app.crud import agent_keys as crud_agent_keys
+from app.crud import auditoria as crud_auditoria
 from app.crud import hosts as crud_hosts
 from app.crud import metricas as crud_metricas
 from app.crud import organizacoes as crud_orgs
@@ -358,9 +360,30 @@ async def validar_mac(
         raise HTTPException(status_code=404, detail="Host não encontrado")
     if isinstance(auth_cred, AgentKey) and auth_cred.id_host != host.id_host:
         raise HTTPException(status_code=401, detail="X-Agent-Key não pertence a este host")
-    if isinstance(auth_cred, BootstrapContext) and not auth_cred.is_global:
-        if host.id_org is not None and auth_cred.id_org is not None and host.id_org != auth_cred.id_org:
-            raise HTTPException(status_code=403, detail="Host pertence a outra organização")
+    if isinstance(auth_cred, BootstrapContext) and auth_cred.id_org is not None:
+        # Quando o usuário autentica o agente com a chave exclusiva da sua organização
+        # (ou quando o host ainda está sem organização), vincula/transfere o host para
+        # a organização autenticada. O perfil Oráculo continua enxergando todas as orgs.
+        precisa_transferir = (not auth_cred.is_global and host.id_org != auth_cred.id_org) or (host.id_org is None)
+        if precisa_transferir:
+            org_anterior = host.id_org
+            host.id_org = auth_cred.id_org
+            setores_org = await crud_setores.get_setores(db, ativo=True, id_org=auth_cred.id_org, limit=1000)
+            host.id_setor = encontrar_setor_por_ip(str(host.ip), setores_org)
+            db.add(host)
+            await crud_agent_keys.revogar_agent_keys_host(db, host.id_host)
+            org_destino = await crud_orgs.get_organizacao_by_id(db, auth_cred.id_org)
+            if org_destino:
+                org_destino.ultima_atividade = datetime.now()
+                db.add(org_destino)
+            await crud_auditoria.registrar_auditoria(
+                db,
+                acao="host.vinculado_organizacao",
+                id_org=auth_cred.id_org,
+                recurso=f"host:{host.id_host}",
+                detalhes=f"Host '{host.nome}' ({host.mac_address}) vinculado à organização #{auth_cred.id_org} (anterior: {org_anterior}).",
+            )
+            await db.flush()
     return {
         "id_host": host.id_host,
         "id_org": host.id_org,
@@ -400,16 +423,30 @@ async def registrar_host(
 
         host_existente = await crud_hosts.get_host_by_mac(db, host_data.mac_address)
         if host_existente:
-            if not bootstrap_ctx.is_global and id_org_alvo is not None and host_existente.id_org not in (None, id_org_alvo):
-                raise HTTPException(
-                    status_code=403,
-                    detail="Este dispositivo (MAC) já está vinculado a outra organização.",
-                )
-            if host_existente.id_org is None and id_org_alvo is not None:
+            mudou_org = (
+                id_org_alvo is not None
+                and ((not bootstrap_ctx.is_global and host_existente.id_org != id_org_alvo) or host_existente.id_org is None)
+            )
+            if mudou_org:
+                org_anterior = host_existente.id_org
                 host_existente.id_org = id_org_alvo
-                db.add(host_existente)
-            if host_existente.id_setor is None and id_setor_auto is not None:
-                await crud_hosts.atribuir_setor(db, host_existente, id_setor_auto)
+                host_existente.id_setor = id_setor_auto
+                await crud_agent_keys.revogar_agent_keys_host(db, host_existente.id_host)
+                await crud_auditoria.registrar_auditoria(
+                    db,
+                    acao="host.vinculado_organizacao",
+                    id_org=id_org_alvo,
+                    recurso=f"host:{host_existente.id_host}",
+                    detalhes=f"Host '{host_existente.nome}' ({host_existente.mac_address}) vinculado à organização #{id_org_alvo} (anterior: {org_anterior}).",
+                )
+            elif host_existente.id_setor is None and id_setor_auto is not None:
+                host_existente.id_setor = id_setor_auto
+
+            host_existente.nome = host_data.nome
+            host_existente.ip = host_data.ip
+            host_existente.sistema_operacional = host_data.sistema_operacional
+            db.add(host_existente)
+            await db.flush()
             return {
                 "mensagem": "Host já conhecido",
                 "id_host": host_existente.id_host,
