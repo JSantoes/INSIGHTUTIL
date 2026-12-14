@@ -144,6 +144,9 @@ if (-not $SkipBuild) {
                 Remove-Item -Path $staleDir -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+        if (Test-Path $repoOutputDir) {
+            Get-ChildItem -Path $repoOutputDir -Filter "*.msi" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        }
 
         # 1. Build do frontend Vue (dist/)
         Write-Host (U "[1/5] Compilando frontend Vue (npm run build)...") -ForegroundColor Yellow
