@@ -91,6 +91,22 @@ if (-not $SkipBuild) {
         exit 1
     }
 
+    # Instala/atualiza todas as dependencias Python (projeto + empacotamento MSI)
+    Write-Host (U "Instalando depend\u00eancias Python (requirements.txt + pillow + cx_Freeze)...") -ForegroundColor Yellow
+    & $pythonExe -m pip install -r (Join-Path $projectRoot "requirements.txt") pillow cx_Freeze
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host (U "Erro ao instalar depend\u00eancias Python.") -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+
+    # Instala/atualiza dependencias do frontend (Node/npm)
+    Write-Host (U "Instalando depend\u00eancias do frontend (npm install)...") -ForegroundColor Yellow
+    npm install
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host (U "Erro ao instalar depend\u00eancias do frontend.") -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
+
     # Gera packaging\default_config.json temporario se -ServerUrl ou -BootstrapKey foi informado
     $createdDefaultConfig = $false
     try {
