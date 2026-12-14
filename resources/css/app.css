@@ -85,7 +85,12 @@ body {
   border: 1px solid var(--border-card);
   border-radius: var(--radius-card);
   padding: var(--space-20);
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+:root[data-theme="light"] .card,
+:root[data-theme="light"] .panel {
+  box-shadow: 0 1px 3px rgba(36, 50, 66, 0.05), 0 4px 12px rgba(36, 50, 66, 0.03);
 }
 
 .card:hover {

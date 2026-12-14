@@ -146,41 +146,42 @@
 }
 
 /* ==========================================================================
-   Tema Claro (ativado via Configurações -> Tema Escuro desativado)
+   Tema Claro Suavizado (ativado via Configurações -> Tema Escuro desativado)
+   Paleta de baixo brilho (warm-slate) para conforto visual em uso contínuo
    ========================================================================== */
 :root[data-theme="light"] {
-  --bg-body:        #f1f5f9;
-  --bg-window:      #ffffff;
-  --bg-topbar:      #ffffff;
-  --bg-card:        #ffffff;
-  --bg-card-hover:  #f8fafc;
-  --bg-panel:       #f8fafc;
-  --bg-chip:        #e2e8f0;
-  --bg-code:        #f1f5f9;
-  --bg-progress:    #e2e8f0;
-  --bg-nav-hover:   rgba(15, 23, 42, 0.05);
+  --bg-body:        #e8edf3;
+  --bg-window:      #eef2f6;
+  --bg-topbar:      #f2f5f9;
+  --bg-card:        #f5f7fa;
+  --bg-card-hover:  #edf1f6;
+  --bg-panel:       #eff3f7;
+  --bg-chip:        #dfe6ef;
+  --bg-code:        #e6ecf3;
+  --bg-progress:    #d8e0ea;
+  --bg-nav-hover:   rgba(36, 50, 66, 0.055);
 
-  --border-subtle:     #cbd5e1;
-  --border-card:       #cbd5e1;
-  --border-card-hover: #94a3b8;
+  --border-subtle:     #d5dee8;
+  --border-card:       #cfd9e4;
+  --border-card-hover: #b2c0d1;
 
-  --lime-400:          #4d7c0f;
-  --lime-500:          #3f6212;
-  --lime-600:          #365314;
-  --lime-bg:           rgba(77, 124, 15, 0.10);
-  --lime-bg-active:    rgba(77, 124, 15, 0.16);
-  --lime-bg-hover:     rgba(77, 124, 15, 0.22);
-  --lime-border:       rgba(77, 124, 15, 0.45);
+  --lime-400:          #4f7d2c;
+  --lime-500:          #436b24;
+  --lime-600:          #36571d;
+  --lime-bg:           rgba(79, 125, 44, 0.09);
+  --lime-bg-active:    rgba(79, 125, 44, 0.14);
+  --lime-bg-hover:     rgba(79, 125, 44, 0.18);
+  --lime-border:       rgba(79, 125, 44, 0.34);
 
-  --text-primary:     #0f172a;
-  --text-description: #334155;
-  --text-secondary:   #475569;
-  --text-muted:       #64748b;
+  --text-primary:     #243242;
+  --text-description: #425366;
+  --text-secondary:   #586a7e;
+  --text-muted:       #76879b;
 
-  --crit-bg: rgba(220, 38, 38, 0.10);  --crit-border: #dc2626;  --crit-text: #b91c1c;
-  --high-bg: rgba(217, 119, 6, 0.12);  --high-border: #d97706;  --high-text: #b45309;
-  --med-bg:  rgba(2, 132, 199, 0.10);  --med-border:  #0284c7;  --med-text:  #0369a1;
-  --low-bg:  rgba(77, 124, 15, 0.12);  --low-border:  #4d7c0f;  --low-text:  #3f6212;
+  --crit-bg: rgba(196, 69, 69, 0.09);   --crit-border: rgba(196, 69, 69, 0.42);  --crit-text: #a63434;
+  --high-bg: rgba(194, 120, 28, 0.10);  --high-border: rgba(194, 120, 28, 0.42); --high-text: #995c14;
+  --med-bg:  rgba(37, 122, 168, 0.09);  --med-border:  rgba(37, 122, 168, 0.40); --med-text:  #1f6287;
+  --low-bg:  rgba(79, 125, 44, 0.10);   --low-border:  rgba(79, 125, 44, 0.40);  --low-text:  #3c6220;
 
-  --shadow-status-dot: 0 0 6px rgba(77, 124, 15, 0.45);
+  --shadow-status-dot: 0 0 5px rgba(79, 125, 44, 0.35);
 }

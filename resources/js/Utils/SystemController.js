@@ -121,18 +121,19 @@ class SystemController {
         const latest = await this.getLatestMetrics(host.id_host);
         const metricas = latest.metricas || {};
 
-        // Determina status do agente com base no timestamp da última métrica
-        let status = 'unknown';
-        const ts = this._ultimaColeta(metricas);
-        if (ts) {
-          const diffMs = Date.now() - new Date(ts).getTime();
-          // Agente envia a cada 4s (v0.2). Considera online se < 30s.
-          if (diffMs < 30000) status = 'online';
-          else if (diffMs < 120000) status = 'warning';
-          else status = 'offline';
+        // Prefere o status em tempo real resolvido pelo backend (considera desconexão imediata do WebSocket)
+        let status = latest.status || 'unknown';
+        if (!latest.status) {
+          const ts = this._ultimaColeta(metricas);
+          if (ts) {
+            const diffMs = Date.now() - new Date(ts).getTime();
+            if (diffMs < 15000) status = 'online';
+            else if (diffMs < 60000) status = 'warning';
+            else status = 'offline';
+          }
         }
 
-        return { ...host, metricas, status };
+        return { ...host, metricas, status, ws_conectado: Boolean(latest.ws_conectado) };
       })
     );
 
@@ -423,9 +424,24 @@ class SystemController {
 
   async baixarInstaladorMsi(tipo = 'agente', externalUrl = null) {
     const filename = tipo === 'setup' ? 'InsightUtil-Setup.msi' : 'InsightUtil-Agente.msi';
-    if (externalUrl) {
+    let targetExternalUrl = externalUrl;
+
+    if (!targetExternalUrl) {
+      const info = await this.getInstaladoresDisponiveis();
+      const item = info?.instaladores?.[tipo];
+      if (!item || !item.disponivel) {
+        const envVar = tipo === 'setup' ? 'SETUP_MSI_DOWNLOAD_URL' : 'AGENT_MSI_DOWNLOAD_URL';
+        throw new Error(
+          `O arquivo "${filename}" ainda não está disponível para download nesta instância. ` +
+          `Publique os MSIs (ex.: GitHub Releases) e defina ${envVar} nas variáveis de ambiente do Render.`
+        );
+      }
+      targetExternalUrl = item.external_url || null;
+    }
+
+    if (targetExternalUrl) {
       const a = document.createElement('a');
-      a.href = externalUrl;
+      a.href = targetExternalUrl;
       a.download = filename;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
@@ -531,8 +547,8 @@ class SystemController {
     return await this._get('/api/v1/lgpd/meus-dados');
   }
 
-  async getAuditoriaLgpd(limit = 60) {
-    return await this._get(`/api/v1/lgpd/auditoria?limit=${limit}`);
+  async getAuditoriaLgpd(page = 1, pageSize = 20) {
+    return await this._get(`/api/v1/lgpd/auditoria?page=${page}&page_size=${pageSize}`);
   }
 
   async anonimizarMinhaContaLgpd() {
@@ -561,8 +577,8 @@ class SystemController {
     return await this._get('/api/v1/oraculo/instancias');
   }
 
-  async getOraculoAuditoria(limit = 100) {
-    return await this._get(`/api/v1/oraculo/auditoria?limit=${limit}`);
+  async getOraculoAuditoria(page = 1, pageSize = 20) {
+    return await this._get(`/api/v1/oraculo/auditoria?page=${page}&page_size=${pageSize}`);
   }
 }
 

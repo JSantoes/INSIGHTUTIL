@@ -75,9 +75,29 @@ try {
         ReportedExit = $false
     }
 
-    # Aguardar inicializacao do backend
-    Write-Host "Aguardando backend iniciar..." -ForegroundColor Yellow
-    Start-Sleep -Seconds 3
+    # Aguardar backend responder em /api/v1/health antes de iniciar Frontend e Agente
+    # (evita erros ECONNREFUSED no proxy do Vite enquanto pip/Alembic/Uvicorn finalizam)
+    Write-Host (U "Aguardando backend ficar dispon\u00EDvel em http://127.0.0.1:8000/api/v1/health...") -ForegroundColor Yellow
+    $backendReady = $false
+    for ($i = 0; $i -lt 60; $i++) {
+        if ($backendProc.HasExited) {
+            Write-ServiceLogLine -LogCtx $logCtx -Message (U "[ERRO] Backend encerrou antes de ficar pronto (c\u00F3digo $($backendProc.ExitCode)). Veja logs\\$dateFolder\\backend.log") -Color "Red"
+            break
+        }
+        try {
+            $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/v1/health" -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+            if ($resp.StatusCode -eq 200) {
+                $backendReady = $true
+                break
+            }
+        } catch {}
+        Start-Sleep -Seconds 1
+    }
+    if ($backendReady) {
+        Write-ServiceLogLine -LogCtx $logCtx -Message (U "[OK] Backend pronto em http://127.0.0.1:8000.") -Color "Green"
+    } elseif (-not $backendProc.HasExited) {
+        Write-ServiceLogLine -LogCtx $logCtx -Message (U "[AVISO] Backend ainda inicializando ap\u00F3s 60s; continuando inicializa\u00E7\u00E3o dos demais servi\u00E7os...") -Color "Yellow"
+    }
 
     # 2. Iniciar Frontend em nova janela
     Write-ServiceLogLine -LogCtx $logCtx -Message "Iniciando Frontend..." -Color "Green"

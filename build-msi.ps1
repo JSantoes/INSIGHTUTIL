@@ -4,7 +4,7 @@
 #
 # Exemplos de uso:
 #   .\build-msi.ps1
-#   .\build-msi.ps1 -ServerUrl "https://insightutil.onrender.com"
+#   .\build-msi.ps1 -ServerUrl "https://insightutil.onrender.com" -BootstrapKey "CHAVE_DO_ORACULO"
 #   .\build-msi.ps1 -ServerUrl "https://insightutil.onrender.com" -SelectFolder
 #   .\build-msi.ps1 -OutputDir "D:\Compartilhado\InsightUtil" -OpenFolder
 #   .\build-msi.ps1 -SkipBuild -InstallSetup
@@ -15,6 +15,7 @@ param(
     [string]$ServerUrl = "",
     [string]$BootstrapKey = "",
     [string]$OracleIngestKey = "",
+    [switch]$UseEnvOracleKey,
     [switch]$SkipBuild,
     [switch]$InstallSetup,
     [switch]$InstallAgent,
@@ -57,6 +58,30 @@ function Select-DestinationFolder([string]$initialPath) {
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectRoot
 
+function Read-DotEnvValue([string]$envFile, [string]$targetKey) {
+    if (-not (Test-Path $envFile)) { return "" }
+    foreach ($line in (Get-Content -Path $envFile -ErrorAction SilentlyContinue)) {
+        $clean = $line.Trim()
+        if (-not $clean -or $clean.StartsWith("#") -or -not $clean.Contains("=")) { continue }
+        $parts = $clean.Split("=", 2)
+        if ($parts[0].Trim() -eq $targetKey) {
+            return $parts[1].Trim().Trim('"').Trim("'")
+        }
+    }
+    return ""
+}
+
+# Se -BootstrapKey nao foi informado, tenta ORACLE_INSTALLER_KEY no .env (e AGENT_BOOTSTRAP_KEY se -UseEnvOracleKey)
+$dotEnvPath = Join-Path $projectRoot ".env"
+if ([string]::IsNullOrWhiteSpace($BootstrapKey)) {
+    $envOracleKey = Read-DotEnvValue $dotEnvPath "ORACLE_INSTALLER_KEY"
+    if (-not [string]::IsNullOrWhiteSpace($envOracleKey)) {
+        $BootstrapKey = $envOracleKey
+    } elseif ($UseEnvOracleKey) {
+        $BootstrapKey = Read-DotEnvValue $dotEnvPath "AGENT_BOOTSTRAP_KEY"
+    }
+}
+
 # Define pasta de destino fora do repositorio (Downloads\InsightUtil-MSIs por padrao)
 $defaultDownloads = Join-Path ([Environment]::GetFolderPath("UserProfile")) "Downloads\InsightUtil-MSIs"
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
@@ -74,6 +99,12 @@ Write-Host ("  Pasta de destino: " + $OutputDir) -ForegroundColor Gray
 if (-not [string]::IsNullOrWhiteSpace($ServerUrl)) {
     $ServerUrl = $ServerUrl.Trim().TrimEnd("/")
     Write-Host ((U "  Servidor/Or\u00e1culo pr\u00e9-configurado: ") + $ServerUrl) -ForegroundColor Cyan
+}
+if (-not [string]::IsNullOrWhiteSpace($BootstrapKey)) {
+    $keyPrefix = if ($BootstrapKey.Length -gt 10) { $BootstrapKey.Substring(0, 10) + "..." } else { "***" }
+    Write-Host ((U "  Chave do Or\u00e1culo embutida no MSI: ") + $keyPrefix + (U " (v\u00ednculo autom\u00e1tico ativo)")) -ForegroundColor Green
+} else {
+    Write-Host (U "  Chave do Or\u00e1culo embutida: N\u00e3o (informe -BootstrapKey ou ORACLE_INSTALLER_KEY no .env)") -ForegroundColor Yellow
 }
 Write-Host ""
 

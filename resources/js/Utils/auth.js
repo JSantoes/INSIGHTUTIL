@@ -1,4 +1,6 @@
 let accessToken = null;
+let refreshPromise = null;
+let sessionChecked = false;
 
 function getBaseApiUrl() {
   try {
@@ -49,6 +51,7 @@ export async function login(email, senha) {
 
   const data = await resp.json();
   accessToken = data.access_token;
+  sessionChecked = true;
   return data;
 }
 
@@ -76,6 +79,7 @@ export async function signupInstancia(payload) {
 
   const data = await resp.json();
   accessToken = data.access_token;
+  sessionChecked = true;
   if (data.enrollment_key) {
     try {
       sessionStorage.setItem('insightutil_new_enrollment_key', data.enrollment_key);
@@ -88,6 +92,7 @@ export async function logoutAll() {
   const baseUrl = getBaseApiUrl();
   const currentToken = accessToken;
   accessToken = null;
+  sessionChecked = true;
   if (currentToken) {
     try {
       await fetch(`${baseUrl}/auth/logout-all`, {
@@ -103,6 +108,7 @@ export async function logout() {
   const baseUrl = getBaseApiUrl();
   const currentToken = accessToken;
   accessToken = null;
+  sessionChecked = true;
 
   if (currentToken) {
     try {
@@ -121,6 +127,48 @@ export function getAccessToken() {
 
 export function isAuthenticated() {
   return Boolean(accessToken);
+}
+
+/**
+ * Tenta restaurar/renovar o access_token em memória usando o cookie HttpOnly
+ * `refresh_token`. Deduplica chamadas concorrentes para evitar colisões na
+ * rotação do refresh token (ex.: ao recarregar a página com F5).
+ */
+export async function restoreSession({ force = false } = {}) {
+  if (accessToken && !force) {
+    return true;
+  }
+  if (!force && sessionChecked && !accessToken) {
+    return false;
+  }
+  if (refreshPromise) {
+    return await refreshPromise;
+  }
+
+  const baseUrl = getBaseApiUrl();
+  refreshPromise = (async () => {
+    try {
+      const resp = await fetch(`${baseUrl}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        accessToken = data.access_token || null;
+        sessionChecked = true;
+        return Boolean(accessToken);
+      }
+      accessToken = null;
+      sessionChecked = true;
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return await refreshPromise;
 }
 
 export function getUserPapel() {
@@ -149,27 +197,18 @@ export async function apiFetch(url, options = {}) {
   });
 
   if (resp.status === 401) {
-    const baseUrl = getBaseApiUrl();
-    try {
-      const refreshResp = await fetch(`${baseUrl}/auth/refresh`, {
-        method: 'POST',
+    const refreshed = await restoreSession({ force: true });
+    if (refreshed && accessToken) {
+      const retryHeaders = {
+        ...(options.headers || {}),
+        Authorization: `Bearer ${accessToken}`,
+      };
+      return await fetch(url, {
+        ...options,
+        headers: retryHeaders,
         credentials: 'include',
       });
-
-      if (refreshResp.ok) {
-        const data = await refreshResp.json();
-        accessToken = data.access_token;
-        const retryHeaders = {
-          ...(options.headers || {}),
-          Authorization: `Bearer ${accessToken}`,
-        };
-        return await fetch(url, {
-          ...options,
-          headers: retryHeaders,
-          credentials: 'include',
-        });
-      }
-    } catch (_) {}
+    }
 
     await logout();
     if (window.location.pathname !== '/login') {
@@ -185,6 +224,7 @@ export default {
   signupInstancia,
   logout,
   logoutAll,
+  restoreSession,
   getAccessToken,
   isAuthenticated,
   getUserPapel,

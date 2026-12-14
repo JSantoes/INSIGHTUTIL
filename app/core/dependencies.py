@@ -4,10 +4,11 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_agent_key, verify_access_token
-from app.core.tenant import is_oracle
+from app.core.tenant import is_oracle, is_oracle_mode_enabled
 from app.crud import organizacoes as crud_orgs
 from app.crud.agent_keys import get_agent_key
 from app.crud.usuarios import get_usuario_by_id
@@ -132,14 +133,27 @@ async def require_bootstrap_key(
             is_global=False,
         )
 
-    # 2. Fallback: chave global da instância
-    expected_key = os.getenv("AGENT_BOOTSTRAP_KEY", "").strip()
+    # 2. Fallback: chave global da instância -> prioriza a organização do perfil Oráculo
+    expected_key = os.getenv("AGENT_BOOTSTRAP_KEY", "").strip().strip('"').strip("'")
     if expected_key and secrets.compare_digest(received_key, expected_key):
-        org_padrao = await crud_orgs.get_organizacao_padrao(db)
+        org_alvo = None
+        if is_oracle_mode_enabled():
+            oracle_user = (
+                await db.execute(
+                    select(Usuario)
+                    .where(Usuario.papel == "oraculo", Usuario.ativo.is_(True))
+                    .order_by(Usuario.id_user.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if oracle_user and oracle_user.id_org is not None:
+                org_alvo = await crud_orgs.get_organizacao_by_id(db, oracle_user.id_org)
+        if org_alvo is None:
+            org_alvo = await crud_orgs.get_organizacao_padrao(db)
         return BootstrapContext(
             raw_key=received_key,
-            id_org=org_padrao.id_org if org_padrao else None,
-            org_nome=org_padrao.nome if org_padrao else None,
+            id_org=org_alvo.id_org if org_alvo else None,
+            org_nome=org_alvo.nome if org_alvo else None,
             is_global=True,
         )
 

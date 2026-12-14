@@ -101,30 +101,72 @@
 
     <!-- Trilha de Auditoria Global (OWASP A09) -->
     <div class="panel">
-      <h3 class="section-heading">// TRILHA DE AUDITORIA DE SEGURANÇA (ÚLTIMOS {{ auditoria.length }} EVENTOS)</h3>
-      <div v-if="auditoria.length === 0" class="empty-msg">Nenhum evento de auditoria registrado.</div>
-      <div v-else class="table-scroll">
-        <table class="audit-table">
-          <thead>
-            <tr>
-              <th>Data/Hora</th>
-              <th>Ação</th>
-              <th>Usuário</th>
-              <th>Detalhes</th>
-              <th>IP Origem</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="log in auditoria" :key="log.id_log">
-              <td class="mono">{{ formatDate(log.criado_em) }}</td>
-              <td><span class="badge info">{{ log.acao }}</span></td>
-              <td>{{ log.usuario_email || 'Sistema' }}</td>
-              <td>{{ log.detalhes || '—' }}</td>
-              <td class="mono">{{ log.ip_origem || '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="audit-header-row">
+        <h3 class="section-heading">
+          // TRILHA DE AUDITORIA DE SEGURANÇA ({{ auditTotal }} EVENTO{{ auditTotal === 1 ? '' : 'S' }})
+        </h3>
+        <span v-if="auditTotal > 0" class="audit-range-label">
+          Exibindo {{ auditRangeStart }}–{{ auditRangeEnd }} de {{ auditTotal }} · Página {{ auditPage }} de {{ auditTotalPages }}
+        </span>
       </div>
+      <div v-if="auditoria.length === 0" class="empty-msg">Nenhum evento de auditoria registrado.</div>
+      <template v-else>
+        <div class="table-scroll">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Data/Hora</th>
+                <th>Ação</th>
+                <th>Usuário</th>
+                <th>Detalhes</th>
+                <th>IP Origem</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="log in auditoria" :key="log.id_log">
+                <td class="mono">{{ formatDate(log.criado_em) }}</td>
+                <td><span class="badge info">{{ log.acao }}</span></td>
+                <td>{{ log.usuario_email || 'Sistema' }}</td>
+                <td>{{ log.detalhes || '—' }}</td>
+                <td class="mono">{{ log.ip_origem || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div v-if="auditTotalPages > 1" class="pagination-bar">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="auditPage <= 1 || loadingAudit"
+            @click="irParaPaginaAuditoria(auditPage - 1)"
+          >
+            &laquo; Anterior
+          </button>
+
+          <div class="pagination-pages">
+            <button
+              v-for="p in auditVisiblePages"
+              :key="p"
+              type="button"
+              :class="['btn', 'btn-sm', p === auditPage ? 'btn-primary' : 'btn-secondary']"
+              :disabled="loadingAudit"
+              @click="irParaPaginaAuditoria(p)"
+            >
+              {{ p }}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="auditPage >= auditTotalPages || loadingAudit"
+            @click="irParaPaginaAuditoria(auditPage + 1)"
+          >
+            Próxima &raquo;
+          </button>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -141,8 +183,32 @@ export default {
       error: '',
       dados: null,
       auditoria: [],
+      auditPage: 1,
+      auditPageSize: 20,
+      auditTotal: 0,
+      auditTotalPages: 1,
+      loadingAudit: false,
       timer: null,
     };
+  },
+  computed: {
+    auditRangeStart() {
+      if (this.auditTotal === 0) return 0;
+      return (this.auditPage - 1) * this.auditPageSize + 1;
+    },
+    auditRangeEnd() {
+      return Math.min(this.auditPage * this.auditPageSize, this.auditTotal);
+    },
+    auditVisiblePages() {
+      const total = this.auditTotalPages;
+      const cur = this.auditPage;
+      const start = Math.max(1, cur - 2);
+      const end = Math.min(total, start + 4);
+      const adjStart = Math.max(1, end - 4);
+      const pages = [];
+      for (let i = adjStart; i <= end; i += 1) pages.push(i);
+      return pages;
+    },
   },
   mounted() {
     this.carregarDados();
@@ -152,20 +218,51 @@ export default {
     if (this.timer) clearInterval(this.timer);
   },
   methods: {
+    _aplicarRespostaAuditoria(resp) {
+      if (Array.isArray(resp)) {
+        this.auditTotal = resp.length;
+        this.auditTotalPages = Math.max(Math.ceil(resp.length / this.auditPageSize), 1);
+        this.auditPage = Math.min(this.auditPage, this.auditTotalPages);
+        const start = (this.auditPage - 1) * this.auditPageSize;
+        this.auditoria = resp.slice(start, start + this.auditPageSize);
+      } else if (resp && Array.isArray(resp.items)) {
+        this.auditoria = resp.items;
+        this.auditTotal = Number(resp.total) || 0;
+        this.auditPage = Number(resp.page) || 1;
+        this.auditTotalPages = Math.max(Number(resp.total_pages) || 1, 1);
+      } else {
+        this.auditoria = [];
+        this.auditTotal = 0;
+        this.auditTotalPages = 1;
+      }
+    },
     async carregarDados() {
       this.loading = true;
       this.error = '';
       try {
         const [instancias, logs] = await Promise.all([
           this.controller.getOraculoInstancias(),
-          this.controller.getOraculoAuditoria(50),
+          this.controller.getOraculoAuditoria(this.auditPage, this.auditPageSize),
         ]);
         this.dados = instancias;
-        this.auditoria = Array.isArray(logs) ? logs : [];
+        this._aplicarRespostaAuditoria(logs);
       } catch (err) {
         this.error = `Falha ao carregar visão Oráculo: ${err.message}`;
       } finally {
         this.loading = false;
+      }
+    },
+    async irParaPaginaAuditoria(pagina) {
+      const alvo = Math.max(1, Math.min(pagina, this.auditTotalPages));
+      if (alvo === this.auditPage) return;
+      this.loadingAudit = true;
+      try {
+        const logs = await this.controller.getOraculoAuditoria(alvo, this.auditPageSize);
+        this._aplicarRespostaAuditoria(logs);
+      } catch (err) {
+        this.error = `Falha ao paginar auditoria: ${err.message}`;
+      } finally {
+        this.loadingAudit = false;
       }
     },
     formatDate(iso) {
@@ -371,5 +468,36 @@ export default {
 
 .mono {
   font-family: var(--font-mono);
+}
+
+.audit-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.audit-range-label {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pagination-pages {
+  display: flex;
+  gap: var(--space-6);
+  flex-wrap: wrap;
 }
 </style>

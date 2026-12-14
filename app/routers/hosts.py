@@ -138,23 +138,12 @@ async def obter_topologia(
         )
         connected_at: datetime | None = ws_meta.get("connected_at") if ws_meta else None
 
-        diff_segundos = _segundos_desde(last_seen, agora_utc, agora_local)
-
-        if ws_conectado:
-            status_host = "online"
-            enlace_ativo = True
-        elif diff_segundos is not None and diff_segundos < 30:
-            status_host = "online"
-            enlace_ativo = True
-        elif diff_segundos is not None and diff_segundos < 120:
-            status_host = "warning"
-            enlace_ativo = False
-        elif diff_segundos is not None:
-            status_host = "offline"
-            enlace_ativo = False
-        else:
-            status_host = "sem_dados"
-            enlace_ativo = False
+        status_host, enlace_ativo = manager.resolve_host_status(
+            host.id_host,
+            last_seen=last_seen,
+            agora_utc=agora_utc,
+            agora_local=agora_local,
+        )
 
         if status_host == "online":
             hosts_online += 1

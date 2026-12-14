@@ -66,9 +66,13 @@ def _sugerir_url_instancia(request: Request) -> str:
     return f"{scheme}://{host}"
 
 
+def _clean_env(key: str) -> str:
+    return os.getenv(key, "").strip().strip('"').strip("'").strip()
+
+
 def _external_msi_url(tipo: str) -> str:
     env_key = "AGENT_MSI_DOWNLOAD_URL" if tipo == "agente" else "SETUP_MSI_DOWNLOAD_URL"
-    return os.getenv(env_key, "").strip()
+    return _clean_env(env_key)
 
 
 def _descrever_msi(filename: str, download_path: str, tipo: str) -> dict:
@@ -89,8 +93,8 @@ def _descrever_msi(filename: str, download_path: str, tipo: str) -> dict:
 
     ext_url = _external_msi_url(tipo)
     if ext_url:
-        sha_env = os.getenv("AGENT_MSI_SHA256" if tipo == "agente" else "SETUP_MSI_SHA256", "").strip() or None
-        mb_raw = os.getenv("AGENT_MSI_SIZE_MB" if tipo == "agente" else "SETUP_MSI_SIZE_MB", "").strip()
+        sha_env = _clean_env("AGENT_MSI_SHA256" if tipo == "agente" else "SETUP_MSI_SHA256") or None
+        mb_raw = _clean_env("AGENT_MSI_SIZE_MB" if tipo == "agente" else "SETUP_MSI_SIZE_MB")
         try:
             tamanho_mb = round(float(mb_raw), 2) if mb_raw else 0.0
         except ValueError:

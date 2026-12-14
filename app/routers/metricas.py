@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
@@ -12,6 +12,7 @@ from app.crud import metricas as crud_metricas
 from app.crud import setores as crud_setores
 from app.models.models import AgentKey, Usuario
 from app.services.database import get_db
+from app.services.websocket_manager import manager
 
 router = APIRouter(prefix="/api/v1/metricas", tags=["Métricas"])
 
@@ -86,10 +87,9 @@ async def ultimas_metricas_por_host(
     assert_same_org(current_user, host.id_org, "Host")
 
     metricas = await crud_metricas.get_ultimas_por_host(db, id_host)
-    if not metricas:
-        raise HTTPException(status_code=404, detail=f"Sem métricas para o host {id_host}")
 
     ultimas: dict = {}
+    last_db_ts: datetime | None = None
     for m in metricas:
         chave = m.tipo_metrica.value if hasattr(m.tipo_metrica, "value") else str(m.tipo_metrica)
         if chave not in ultimas:
@@ -99,5 +99,21 @@ async def ultimas_metricas_por_host(
                 "unidade": m.unidade.value if hasattr(m.unidade, "value") else str(m.unidade),
                 "data_coleta": m.data_coleta.isoformat(),
             }
+            if m.data_coleta and (last_db_ts is None or m.data_coleta > last_db_ts):
+                last_db_ts = m.data_coleta
 
-    return {"id_host": id_host, "metricas": ultimas}
+    ws_meta = manager.get_host_metadata(id_host)
+    last_seen = ws_meta["last_seen"] if ws_meta and ws_meta.get("last_seen") else last_db_ts
+    status_host, _ = manager.resolve_host_status(
+        id_host,
+        last_seen=last_seen,
+        agora_utc=datetime.now(timezone.utc),
+        agora_local=datetime.now(),
+    )
+
+    return {
+        "id_host": id_host,
+        "ws_conectado": manager.is_connected(id_host),
+        "status": status_host,
+        "metricas": ultimas,
+    }

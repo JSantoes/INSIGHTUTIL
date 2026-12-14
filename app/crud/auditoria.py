@@ -1,4 +1,4 @@
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.models import AuditLog, Usuario
@@ -26,11 +26,25 @@ async def registrar_auditoria(
     return log
 
 
+async def contar_auditoria(
+    db: AsyncSession,
+    id_org: int | None = None,
+    id_user: int | None = None,
+) -> int:
+    stmt = select(func.count(AuditLog.id_log))
+    if id_org is not None:
+        stmt = stmt.where(AuditLog.id_org == id_org)
+    if id_user is not None:
+        stmt = stmt.where(AuditLog.id_user == id_user)
+    return int((await db.execute(stmt)).scalar() or 0)
+
+
 async def listar_auditoria(
     db: AsyncSession,
     id_org: int | None = None,
     id_user: int | None = None,
     limit: int = 100,
+    offset: int = 0,
 ) -> list[dict]:
     stmt = (
         select(AuditLog, Usuario.nome.label("user_nome"), Usuario.email.label("user_email"))
@@ -40,7 +54,7 @@ async def listar_auditoria(
         stmt = stmt.where(AuditLog.id_org == id_org)
     if id_user is not None:
         stmt = stmt.where(AuditLog.id_user == id_user)
-    stmt = stmt.order_by(desc(AuditLog.criado_em)).limit(limit)
+    stmt = stmt.order_by(desc(AuditLog.criado_em), desc(AuditLog.id_log)).offset(max(offset, 0)).limit(limit)
 
     rows = (await db.execute(stmt)).all()
     return [
