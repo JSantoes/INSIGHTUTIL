@@ -1,294 +1,96 @@
-# InsightUtil - Sistema de Monitoramento
+# 💻 Frontend — Documentação Técnica (InsightUtil)
 
-Sistema de monitoramento de rede e recursos de sistema em tempo real, desenvolvido com Vue.js 3 e FastAPI.
-
-## 📋 Arquitetura
-
-O projeto segue a arquitetura **MVC (Model-View-Controller)**:
-
-```
-INSIGHTUTIL/
-├── app/                          # Backend (FastAPI)
-│   ├── main.py                   # Aplicação principal
-│   ├── routers/                  # Rotas da API
-│   │   └── system.py            # Endpoints do sistema
-│   └── services/                 # Serviços/Lógica de negócio
-│       └── monitor.py           # Monitoramento do sistema
-│
-├── resources/                    # Frontend (Vue.js)
-│   ├── css/                     # Estilos globais
-│   │   └── app.css              # CSS principal do projeto
-│   │
-│   └── js/                      # JavaScript/Vue
-│       ├── app.js               # Ponto de entrada
-│       ├── router.js            # Configuração de rotas
-│       │
-│       ├── Components/          # VIEW - Componentes Vue
-│       │   ├── App.vue
-│       │   ├── TopBar.vue
-│       │   ├── Sidebar.vue
-│       │   ├── MonitoringSection.vue
-│       │   ├── MetricCard.vue
-│       │   ├── ReportsSection.vue
-│       │   ├── AlertsSection.vue
-│       │   └── SettingsSection.vue
-│       │
-│       ├── Pages/               # VIEW - Páginas
-│       │   ├── Dashboard.vue
-│       │   └── NotFound.vue
-│       │
-│       └── Utils/               # CONTROLLER & MODEL
-│           ├── SystemController.js  # CONTROLLER
-│           └── SystemModel.js       # MODEL
-│
-├── index.html                   # HTML principal
-├── vite.config.js              # Configuração do Vite
-├── package.json                # Dependências Node
-└── requirements.txt            # Dependências Python
-```
-
-## 🚀 Tecnologias
-
-### Frontend
-- **Vue.js 3** - Framework JavaScript progressivo
-- **Vue Router** - Gerenciamento de rotas
-- **Vite** - Build tool e dev server
-- **CSS3** - Estilização (sem frameworks CSS externos)
-
-### Backend
-- **Python 3.8+**
-- **FastAPI** - Framework web moderno para APIs
-- **psutil** - Monitoramento de sistema
-- **uvicorn** - Servidor ASGI
-
-## 📦 Instalação
-
-### 1. Configurar o Backend (Python)
-
-```powershell
-# Navegar até o diretório do projeto
-cd C:\Users\iagom\Projetos VS Code\UnDF\INSIGHTUTIL
-
-# Criar ambiente virtual
-python -m venv venv
-
-# Ativar ambiente virtual
-.\venv\Scripts\Activate.ps1
-
-# Instalar dependências
-pip install -r requirements.txt
-```
-
-### 2. Configurar o Frontend (Node.js)
-
-```powershell
-# Instalar dependências do Node
-npm install
-```
-
-## ▶️ Executando o Projeto
-
-### Iniciar o Backend
-
-```powershell
-# Com o ambiente virtual ativado
-python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-O backend estará disponível em: `http://localhost:8000`
-
-### Iniciar o Frontend
-
-Em outro terminal:
-
-```powershell
-# No diretório do projeto
-npm run dev
-```
-
-O frontend estará disponível em: `http://localhost:3000`
-
-## 🎯 Funcionalidades
-
-### 1. **Monitoramento em Tempo Real**
-- Uso de CPU (total e por core)
-- Uso de Memória RAM
-- Espaço em disco
-- Estatísticas de rede
-- Contagem de processos
-- Atualização automática configurável
-
-### 2. **Relatórios**
-- Geração de relatórios do sistema
-- Histórico de análises
-- Visualização de métricas passadas
-
-### 3. **Alertas**
-- Notificações de uso crítico de recursos
-- Alertas configuráveis
-- Gerenciamento de alertas
-
-### 4. **Configurações**
-- Intervalo de atualização personalizável
-- Limites de alerta configuráveis
-- URL da API configurável
-- Tema escuro/claro
-
-## 🔌 API Endpoints
-
-| Método | Endpoint         | Descrição                    |
-|--------|------------------|------------------------------|
-| GET    | `/cpu`           | Informações de CPU           |
-| GET    | `/memory`        | Informações de memória       |
-| GET    | `/disk`          | Informações de disco         |
-| GET    | `/network`       | Estatísticas de rede         |
-| GET    | `/process_count` | Contagem de processos        |
-
-### Endpoints de Persistência de Dados
-
-| Método | Endpoint                      | Descrição                                    |
-|--------|-------------------------------|----------------------------------------------|
-| POST   | `/api/v1/hosts/registrar`     | Registra novo host no banco de dados         |
-| POST   | `/api/v1/hosts/`              | Cria host com resposta completa              |
-| POST   | `/api/v1/metricas/`           | Enfileira métrica para gravação assíncrona   |
-| GET    | `/api/v1/metricas/`           | Lista todas as métricas (com paginação)      |
-| GET    | `/api/v1/metricas/host/{id}`  | Lista métricas de um host específico         |
-
-## 🗄️ Banco de Dados
-
-O backend utiliza **PostgreSQL** com **SQLAlchemy** para persistência de dados:
-
-### Modelos
-
-#### Host
-Representa cada máquina monitorada:
-- `id_host` - ID único
-- `nome` - Nome da máquina
-- `ip` - Endereço IP
-- `sistema_operacional` - Sistema operacional
-- `ram_total_gb` - RAM total em GB
-- `cpu_modelo` - Modelo da CPU
-- `cpu_nucleos` - Número de núcleos
-- `armazenamento_total_gb` - Armazenamento total
-- `gpu_modelo` - Modelo da GPU (opcional)
-- `criado_em` - Data de criação
-- `ativo` - Status ativo/inativo
-
-#### Metrica
-Armazena histórico de métricas coletadas:
-- `id_metrica` - ID único da métrica
-- `id_host` - FK para Host
-- `tipo_metrica` - Tipo (cpu, memory, disk, network, process)
-- `valor` - Valor da métrica
-- `unidade` - Unidade de medida (percent, mb, gb, kbps, mbps)
-- `data_coleta` - Timestamp da coleta
-
-#### Alerta
-Sistema de alertas baseado em métricas:
-- `id_alerta` - ID único
-- `id_host` - FK para Host
-- `tipo_metrica` - Tipo de métrica que dispara alerta
-- `nivel` - Nível (crítico, aviso, info)
-- `descricao` - Descrição do alerta
-- `valor_disparo` - Valor que disparou o alerta
-- `status` - Status (ativo, resolvido)
-- `criado_em` - Data de criação
-- `resolvido_em` - Data de resolução
-
-### Configuração do Banco de Dados
-
-Crie um arquivo `.env` na raiz do projeto:
-
-```env
-DATABASE_URL=postgresql+asyncpg://usuario:senha@localhost:5432/insightutil
-```
-
-### Worker Assíncrono
-
-As métricas são salvas de forma **assíncrona** via background task:
-- Melhora performance da API (resposta rápida)
-- Evita travamentos na gravação
-- Inclui tratamento de erros automático
-- Logs detalhados de falhas
-
-## 🏗️ Arquitetura MVC
-
-### Model (`SystemModel.js`)
-Representa os dados do sistema e fornece métodos para manipulação:
-- Getters para acesso aos dados
-- Validação de dados
-- Métodos de atualização
-
-### View (Componentes `.vue`)
-Interface do usuário:
-- Componentes reutilizáveis
-- Páginas organizadas
-- Estilização modular
-
-### Controller (`SystemController.js`)
-Intermediário entre View e Model:
-- Comunicação com a API
-- Gerenciamento de estado
-- Tratamento de erros
-
-## 🎨 Personalização
-
-### Cores do Tema
-
-Edite `resources/css/app.css` para personalizar as cores:
-
-```css
-:root {
-  --color-primary: #3b82f6;
-  --color-secondary: #8b5cf6;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-bg-dark: #0f172a;
-  --color-bg-card: #1e293b;
-  --color-bg-hover: #334155;
-  --color-text-primary: #f8fafc;
-  --color-text-secondary: #94a3b8;
-  --color-border: #334155;
-}
-```
-
-## 📝 Desenvolvimento
-
-### Adicionar Novos Componentes
-
-1. Criar arquivo `.vue` em `resources/js/Components/`
-2. Importar no componente pai
-3. Registrar no `components` do Vue
-
-### Adicionar Novas Rotas
-
-1. Criar página em `resources/js/Pages/`
-2. Adicionar rota em `resources/js/router.js`
-
-### Adicionar Novos Endpoints da API
-
-1. Adicionar função no `SystemMonitor` (`app/services/monitor.py`)
-2. Criar endpoint em `app/routers/system.py`
-3. Adicionar método no `SystemController.js`
-
-## 🔧 Build para Produção
-
-```powershell
-# Build do frontend
-npm run build
-
-# Os arquivos estarão em dist/
-```
-
-## 📄 Licença
-
-ISC
-
-## 👥 Autor
-
-JSantoes
+O frontend do **InsightUtil** é uma Single Page Application (SPA) desenvolvida com **Vue.js 3**, **Vue Router 4**, **Vite 7** e **CSS3 nativo** (sem TypeScript e sem frameworks CSS externos), organizada sob o padrão arquitetural **MVC (Model-View-Controller)**.
 
 ---
 
-**Nota**: Este projeto foi desenvolvido seguindo a arquitetura MVC com Vue.js, sem uso de TypeScript, conforme especificado.
+## 1. Estrutura do Frontend (`resources/`)
+
+```
+resources/
+├── css/
+│   ├── tokens.css                  # Design tokens (paleta escura/clara, cores de status, tipografia)
+│   └── app.css                     # Estilos globais, utilitários e variáveis de tema
+│
+└── js/
+    ├── app.js                      # Ponto de entrada Vue + aplicação inicial do tema
+    ├── router.js                   # Rotas (/login, /, /:pathMatch(.*)*) + navigation guard JWT
+    │
+    ├── Pages/                      # VIEW - Páginas
+    │   ├── Login.vue               # Login e auto-cadastro de nova Organização (com aceite LGPD)
+    │   ├── Dashboard.vue           # Shell principal (TopBar + Sidebar + seção ativa + modal LGPD)
+    │   └── NotFound.vue            # Página 404
+    │
+    ├── Components/                 # VIEW - Seções e Componentes
+    │   ├── App.vue                 # Componente raiz (<router-view />)
+    │   ├── TopBar.vue              # Barra superior, sino de alertas em tempo real, menu do usuário e logout
+    │   ├── Sidebar.vue             # Navegação lateral, metadados de polling/perfil e aba Oráculo condicional
+    │   ├── MonitoringSection.vue   # Monitoramento em tempo real de hosts, filtros por setor e associação
+    │   ├── MetricCard.vue          # Card reutilizável de métrica
+    │   ├── TopologySection.vue     # Mapa de Fluxo interativo (Core -> Setores -> Hosts)
+    │   ├── ReportsSection.vue      # Relatórios (Infraestrutura, Rede/Quedas e Setores) + exportação
+    │   ├── AlertsSection.vue       # Gestão de alertas ativos/resolvidos/ignorados e filtros
+    │   ├── SettingsSection.vue     # Preferências, Setores (CIDR), Domínios Bloqueados, Equipe, Instaladores MSI e LGPD
+    │   └── OracleSection.vue       # Painel global de instâncias (exibido apenas para papel 'oraculo')
+    │
+    └── Utils/                      # CONTROLLER, MODEL & STORES
+        ├── auth.js                 # Gerenciamento de JWT em memória, refresh cookie HttpOnly e apiFetch()
+        ├── settingsStore.js        # Persistência reativa de preferências em localStorage + troca de tema
+        ├── SystemController.js     # Comunicação REST centralizada com o backend
+        └── SystemModel.js          # Estado dos hosts, getters, faixas de utilização e formatação
+```
+
+---
+
+## 2. Arquitetura MVC e Fluxo de Dados
+
+1. **Auth & Sessão (`resources/js/Utils/auth.js`)**:
+   - Mantém o `accessToken` JWT apenas em memória (proteção contra XSS).
+   - Restaura sessões automaticamente ao recarregar a página via `restoreSession()` usando o cookie `HttpOnly` `refresh_token` (`POST /auth/refresh`), com deduplicação de chamadas concorrentes.
+   - `apiFetch()` injeta `Authorization: Bearer <token>` e renova o token automaticamente se receber `401`.
+2. **Controller (`resources/js/Utils/SystemController.js`)**:
+   - Centraliza todas as chamadas à API (`/api/v1/hosts`, `/api/v1/metricas`, `/api/v1/setores`, `/api/v1/alertas`, `/api/v1/dominios-bloqueados`, `/api/v1/relatorios`, `/api/v1/usuarios`, `/api/v1/downloads`, `/api/v1/lgpd`, `/api/v1/oraculo`).
+   - Suporta URL relativa em desenvolvimento (via proxy do Vite) e em produção (servido pelo próprio FastAPI), além de URL customizada configurável em *Configurações*.
+3. **Model (`resources/js/Utils/SystemModel.js`)**:
+   - Armazena a lista de hosts com suas métricas mais recentes e status (`online`, `warning`, `offline`, `sem_dados`).
+   - Fornece helpers de cor e severidade (`getStatusColor`, `getUtilizationColor`, `getUtilizationLevel`, `formatBandwidth`).
+4. **Views (`Pages/` e `Components/`)**:
+   - `Dashboard.vue` gerencia a seção ativa (`monitoring`, `topology`, `reports`, `alerts`, `settings`, `oracle`) e o ciclo de auto-atualização baseado em `settingsStore.js`.
+
+---
+
+## 3. Funcionalidades das Seções
+
+- **Monitoramento (`MonitoringSection.vue`)**: cards de resumo da frota, filtro por setor, grade de hosts com CPU, RAM, Disco, Processos e Rede, histórico recente e vinculação rápida de setor.
+- **Mapa de Fluxo (`TopologySection.vue`)**: visualização topológica `Core -> Setores -> Hosts` alimentada por `GET /api/v1/hosts/topologia`, mostrando enlaces WebSocket ativos, carga principal e tráfego bidirecional (download/upload kbps).
+- **Relatórios (`ReportsSection.vue`)**: três visões analíticas conectadas ao backend:
+  - *Infraestrutura*: estatísticas (média, pico, mínimo, amostras) por host e alertas no período.
+  - *Rede & Quedas*: consumo de banda, detecção de quedas e dispositivos offline.
+  - *Setores*: comparativo por setor com taxa de incidentes por host.
+- **Alertas (`AlertsSection.vue`)**: listagem filtrável por status/nível/host/setor, alteração de status (`resolvido`, `ignorado`, `ativo`) e marcação de leitura integrada ao sino da `TopBar.vue`.
+- **Configurações (`SettingsSection.vue`)**:
+  - Preferências locais (Auto Refresh, Intervalo em ms, Tema Escuro/Claro, Limites de CPU/Memória sincronizados com `/api/v1/alertas/limiares`, URL da API).
+  - Gestão de **Setores** com calculadora automática de faixa **CIDR** e sincronização de hosts por IP.
+  - Gestão de **Domínios Bloqueados** (global da organização ou por setor).
+  - Gestão de **Usuários & Equipe** (para Admins) e rotação da **Chave de Vínculo de Agentes** (`enrollment_key`).
+  - Central de **Instaladores (.MSI)** com cópia de URL, chave de vínculo, download e hash SHA-256.
+  - Painel **LGPD & Privacidade** (exportação JSON dos dados, trilha de auditoria e exclusão/anonimização de conta).
+- **Oráculo (`OracleSection.vue`)**: exibido apenas quando `ENABLE_ORACLE_MODE=true` e o usuário possui papel `oraculo`, listando todas as organizações/instâncias e hosts conectados globalmente.
+
+---
+
+## 4. Proxy Vite e Build de Produção
+
+Em `vite.config.js`:
+- Porta padrão do servidor de desenvolvimento: `3000` (configurável via `FRONTEND_PORT` no `.env`).
+- Proxy automático de `/api` e `/auth` para o backend (`http://127.0.0.1:8000` ou `DEV_HOST_IP:API_PORT`).
+- Build de produção (`npm run build`): gera os arquivos estáticos em `dist/`, servidos diretamente pelo FastAPI em `app/main.py` tanto no Render quanto no `InsightUtil-Setup.msi`.
+
+```powershell
+# Desenvolvimento
+npm install
+npm run dev
+
+# Build de produção (gera dist/)
+npm run build
+```

@@ -1,5 +1,8 @@
 # Análise do Merge PR #4 (`dev-backend` → `dev`)
 
+> [!NOTE]
+> **Registro Histórico:** este documento registra as mudanças do PR #4 (20/09/2026). Nas versões seguintes, os pontos de atenção listados ao final foram endereçados: `/ws/agente` agora exige autenticação via `x_agent_key` no primeiro frame, possui timeout de recepção (`15s`) e integra o motor automático de alertas (`app/services/alert_engine.py`). Para a documentação atualizada, consulte [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md).
+
 - **Merge commit:** `8bdf515` (20/09/2026 20:56)
 - **Branch de origem:** `dev-backend` (`bb7bd2e`)
 - **Branch de destino:** `dev` (base: `abad452`)

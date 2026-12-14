@@ -1,367 +1,133 @@
-# Estrutura do Projeto InsightUtil
+# 📁 Estrutura do Projeto — InsightUtil
 
 ```
 INSIGHTUTIL/
-│
-├── 📁 app/                                    # BACKEND (FastAPI)
+├── app/                                      # Backend FastAPI (Python 3.13+)
 │   ├── __init__.py
-│   ├── main.py                               # ⚙️ Aplicação principal + CORS + Lifespan
-│   ├── models.py                             # 📦 Modelos SQLAlchemy (Host, Metrica, Alerta)
-│   ├── schemas.py                            # 🗂️ Esquemas Pydantic de validação
-│   ├── tasks.py                              # 🛠️ Worker assíncrono para gravação de métricas
-│   ├── crud.py                               # 🔧 Funções CRUD (opcional)
+│   ├── main.py                               # Ponto de entrada ASGI, middlewares OWASP, routers e SPA fallback
+│   ├── run.py                                # Runner auxiliar Uvicorn
+│   ├── schemas.py                            # Schemas Pydantic v2 (validação Request/Response)
+│   ├── tasks.py                              # Background tasks com AsyncSessionLocal isolada
 │   │
-│   ├── 📁 routers/
-│   │   ├── __init__.py
-│   │   ├── system.py                         # 🛣️ Endpoints de monitoramento (CPU, RAM, Disco, Rede)
-│   │   ├── metricas.py                       # 🛣️ Endpoints /api/v1/metricas (POST, GET com paginação)
-│   │   └── hosts.py                          # 🛣️ Endpoints /api/v1/hosts (registrar, criar)
+│   ├── core/                                 # Núcleo de segurança, multi-tenancy e runtime
+│   │   ├── dependencies.py                   # Dependências JWT, RBAC, X-Agent-Key e Bootstrap Key
+│   │   ├── runtime_paths.py                  # Resolução de caminhos (Dev vs MSI congelado em %LOCALAPPDATA%)
+│   │   ├── security.py                       # Bcrypt, JWT e SHA-256
+│   │   ├── security_middleware.py            # SecurityHeaders, RequestSizeLimit (2MB) e RateLimit
+│   │   └── tenant.py                         # Isolamento multi-tenant e modo Oráculo
 │   │
-│   ├── 📁 services/
-│   │   ├── __init__.py
-│   │   ├── database.py                        # 🗄️ Configuração AsyncSessionLocal e get_db()
-│   │   ├── monitor.py                         # 📊 Monitoramento (psutil)
-│   │   └── Auth/                              # 🔐 Autenticação (JWT + refresh tokens)
-│   │       ├── auth_router.py
-│   │       └── auth_service.py
-│   │   └── agenteV0.2.py                      # 🤖 Agente local (registro e envio de métricas)
+│   ├── models/                               # ORM SQLAlchemy 2.0
+│   │   ├── enums.py                          # TipoMetricaEnum, UnidadeEnum, AlertaNivelEnum, AlertaStatusEnum
+│   │   └── models.py                         # Organizacao, Usuario, Setor, Host, Monitora, Metrica, Alerta, AlertaUsuario, RefreshToken, AgentKey, DominioBloqueado, AuditLog
 │   │
-│   └── 📁 models/
-│       ├── __init__.py
-│       ├── enums.py                          # 🔤 Enums (TipoMetricaEnum, UnidadeEnum, etc)
-│       └── models.py                         # 📦 Modelos SQLAlchemy principais
-│
-├── 📁 resources/                              # FRONTEND (Vue.js)
-│   ├── 📁 css/
-│   │   └── app.css                           # 🎨 Estilos globais do projeto
+│   ├── crud/                                 # Persistência assíncrona
+│   │   ├── agent_keys.py                     # Chaves de agente por host
+│   │   ├── alertas.py                        # Alertas e leitura por usuário
+│   │   ├── auditoria.py                      # Logs de auditoria (OWASP A09 / LGPD)
+│   │   ├── dominios.py                       # Domínios bloqueados
+│   │   ├── hosts.py                          # Hosts e vínculo com setor
+│   │   ├── hosts_metricas.py                 # Consultas combinadas
+│   │   ├── metricas.py                       # Batch insert e agregações time_bucket
+│   │   ├── organizacoes.py                   # Organizações e enrollment_key
+│   │   ├── setores.py                        # Setores e sincronização por CIDR
+│   │   └── usuarios.py                       # Usuários e refresh tokens
 │   │
-│   └── 📁 js/
-│       ├── app.js                            # 🚀 Ponto de entrada
-│       ├── router.js                         # 🗺️ Configuração de rotas Vue
-│       │
-│       ├── 📁 Components/                    # 🧩 VIEW (MVC) - Componentes
-│       │   ├── App.vue                       # Componente raiz
-│       │   ├── TopBar.vue                    # Barra superior
-│       │   ├── Sidebar.vue                   # Menu lateral
-│       │   ├── MonitoringSection.vue         # Seção de monitoramento
-│       │   ├── MetricCard.vue                # Card de métrica
-│       │   ├── ReportsSection.vue            # Seção de relatórios
-│       │   ├── AlertsSection.vue             # Seção de alertas
-│       │   └── SettingsSection.vue           # Seção de configurações
-│       │
-│       ├── 📁 Pages/                         # 📄 VIEW (MVC) - Páginas
-│       │   ├── Dashboard.vue                 # Página principal
-│       │   └── NotFound.vue                  # Página 404
-│       │
-│       └── 📁 Utils/                         # 🎮 CONTROLLER + MODEL (MVC)
-│           ├── SystemController.js           # Controller - Comunicação API
-│           └── SystemModel.js                # Model - Lógica de dados
+│   ├── routers/                              # Endpoints REST e WebSocket
+│   │   ├── alertas.py                        # /api/v1/alertas
+│   │   ├── dominios.py                       # /api/v1/dominios-bloqueados
+│   │   ├── downloads.py                      # /api/v1/downloads
+│   │   ├── hosts.py                          # /api/v1/hosts (inclui /topologia e /validar-mac)
+│   │   ├── lgpd.py                           # /api/v1/lgpd
+│   │   ├── metricas.py                       # /api/v1/metricas
+│   │   ├── oraculo.py                        # /api/v1/oraculo
+│   │   ├── relatorios.py                     # /api/v1/relatorios
+│   │   ├── setores.py                        # /api/v1/setores
+│   │   ├── usuarios.py                       # /api/v1/usuarios
+│   │   └── websocket.py                      # /ws/agente
+│   │
+│   └── services/                             # Serviços de negócio e agente
+│       ├── Auth/
+│       │   ├── auth_router.py                # /auth/*
+│       │   ├── auth_service.py
+│       │   └── auth_additions.py
+│       ├── agenteV0.2.py                     # Agente de telemetria e blocklist de domínios
+│       ├── agente_config.json                # Cache local do agente em desenvolvimento
+│       ├── alert_engine.py                   # Motor automático de alertas com histerese
+│       ├── database.py                       # Engine asyncpg e AsyncSessionLocal
+│       ├── network_cidr.py                   # Calculadora IPv4 CIDR e Longest Prefix Match
+│       └── websocket_manager.py              # Gerenciamento de conexões WS e status dos hosts
 │
-├── 📁 public/
-│   └── favicon.svg                           # 🎯 Ícone do site
+├── resources/                                # Frontend SPA (Vue.js 3 + Vite)
+│   ├── css/
+│   │   ├── tokens.css                        # Tokens de design e temas
+│   │   └── app.css                           # Estilos globais
+│   └── js/
+│       ├── app.js                            # Bootstrap da aplicação Vue
+│       ├── router.js                         # Rotas e guard de autenticação
+│       ├── Pages/                            # Login.vue, Dashboard.vue, NotFound.vue
+│       ├── Components/                       # TopBar, Sidebar, MonitoringSection, TopologySection, ReportsSection, AlertsSection, SettingsSection, OracleSection, MetricCard, App
+│       └── Utils/                            # auth.js, settingsStore.js, SystemController.js, SystemModel.js
 │
-├── 📄 index.html                             # 📝 HTML principal
-├── 📄 vite.config.js                         # ⚙️ Configuração Vite
-├── 📄 package.json                           # 📦 Dependências Node.js
-├── 📄 requirements.txt                       # 🐍 Dependências Python
-├── 📄 .gitignore                             # 🚫 Arquivos ignorados
+├── alembic/                                  # Migrações de banco de dados
+│   ├── env.py                                # Configuração Alembic + TimescaleDB
+│   └── versions/                             # 0001_baseline até 0007_multi_tenant_oraculo_auditoria_lgpd
 │
-├── 📄 README.md                              # 📖 README original
-├── 📄 README_FRONTEND.md                     # 📚 Documentação completa
-├── 📄 QUICKSTART.md                          # 🚀 Guia rápido
-├── 📄 TESTING.md                             # 🧪 Guia de testes
-├── 📄 IMPLEMENTATION.md                      # ✅ Resumo da implementação
-├── 📄 STRUCTURE.md                           # 📁 Este arquivo
+├── packaging/                                # Empacotamento Windows Installer (.MSI)
+│   ├── agent_launcher.py                     # GUI Tkinter do InsightUtilAgente.exe
+│   ├── server_launcher.py                    # Assistente de Setup e Painel do InsightUtil.exe
+│   ├── setup_agent_msi.py                    # Build MSI do Agente (cx_Freeze)
+│   ├── setup_server_msi.py                   # Build MSI da Instância Completa (cx_Freeze)
+│   ├── generate_icon.py                      # Gerador do ícone .ico
+│   └── assets/insightutil.ico
 │
-├── 📜 start-backend.ps1                      # 🟢 Script backend
-├── 📜 start-frontend.ps1                     # 🔵 Script frontend
-└── 📜 start-all.ps1                          # 🟣 Script completo
+├── scripts/                                  # Scripts utilitários
+│   ├── create_admin.py                       # Criação interativa de Admin/Oráculo
+│   └── logging-helper.ps1                    # Logs estruturados para scripts PowerShell
+│
+├── docs/                                     # Documentação técnica
+├── public/favicon.svg
+├── dist/                                     # Build de produção do frontend (gerado por npm run build)
+├── installers/output/                        # Pacotes .msi gerados por build-msi.ps1
+├── logs/                                     # Logs por data (logs/YYYY-MM-DD/*.log)
+│
+├── index.html
+├── vite.config.js
+├── package.json
+├── requirements.txt
+├── alembic.ini
+├── render.yaml                               # Blueprint de deploy no Render
+├── build-msi.ps1                             # Gera dist/ + InsightUtil-Agente.msi + InsightUtil-Setup.msi
+├── create-admin.ps1                          # Executa scripts/create_admin.py
+├── run_alembic.ps1                           # Executa comandos Alembic no venv
+├── start-all.ps1                             # Orquestra Backend + Frontend + Agente
+├── start-backend.ps1                         # Inicia Backend (pip sync + alembic + uvicorn)
+├── start-frontend.ps1                        # Inicia Frontend (Vite dev server)
+└── start-agente.ps1                          # Inicia Agente local
 ```
 
 ---
 
-## 🎯 Fluxo de Dados (MVC)
+## 🎯 Fluxo de Dados em Tempo Real
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                         USUÁRIO                             │
-│                     (Browser - Vue.js)                      │
-└──────────────┬──────────────────────────────────────────────┘
-               │
-               ▼
-┌──────────────────────────────────────────────────────────────┐
-│                      VIEW (Components)                        │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  Pages: Dashboard.vue, NotFound.vue                    │  │
-│  │  Components: TopBar, Sidebar, MonitoringSection, etc. │  │
-│  └────────────────────────────────────────────────────────┘  │
-└──────────────┬───────────────────────────────────────────────┘
-               │ eventos / dados para exibir
-               ▼
-┌──────────────────────────────────────────────────────────────┐
-│                  CONTROLLER (Utils)                          │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  SystemController.js                                   │  │
-│  │  - getCpuInfo()                                        │  │
-│  │  - getMemoryInfo()                                     │  │
-│  │  - getDiskInfo()                                       │  │
-│  │  - getNetworkInfo()                                    │  │
-│  │  - getProcessCount()                                   │  │
-│  │  - getAllSystemData()                                  │  │
-│  └────────────────────────────────────────────────────────┘  │
-└──────────────┬───────────────────────────────────────────────┘
-               │ fetch API calls
-               ▼
-┌──────────────────────────────────────────────────────────────┐
-│                    BACKEND (FastAPI)                         │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  Endpoints (routers/system.py)                         │  │
-│  │  GET /cpu                                              │  │
-│  │  GET /memory                                           │  │
-│  │  GET /disk                                             │  │
-│  │  GET /network                                          │  │
-│  │  GET /process_count                                    │  │
-│  └────────────────────────────────────────────────────────┘  │
-└──────────────┬───────────────────────────────────────────────┘
-               │ chama serviços
-               ▼
-┌──────────────────────────────────────────────────────────────┐
-│                SERVICE (services/monitor.py)                 │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  SystemMonitor                                         │  │
-│  │  - get_cpu_info()        → psutil.cpu_percent()       │  │
-│  │  - get_memory_info()     → psutil.virtual_memory()    │  │
-│  │  - get_disk_info()       → psutil.disk_usage()        │  │
-│  │  - get_network_info()    → psutil.net_io_counters()   │  │
-│  │  - get_process_count()   → psutil.pids()              │  │
-│  └────────────────────────────────────────────────────────┘  │
-└──────────────┬───────────────────────────────────────────────┘
-               │ retorna dados
-               ▼
-┌──────────────────────────────────────────────────────────────┐
-│                    MODEL (Utils)                             │
-│  ┌────────────────────────────────────────────────────────┐  │
-│  │  SystemModel.js                                        │  │
-│  │  - Valida dados                                        │  │
-│  │  - Calcula status (normal/warning/critical)           │  │
-│  │  - Fornece getters para acesso aos dados              │  │
-│  └────────────────────────────────────────────────────────┘  │
-└───────────────────────────────────────────────────────────────┘
+1. Agente (agenteV0.2.py)
+   ├─ Descobre MAC físico, IP e hardware (psutil)
+   ├─ Registra/valida host (POST /api/v1/hosts/registrar + X-Admin-Bootstrap-Key)
+   ├─ Emite/recupera X-Agent-Key (POST /auth/agent-key)
+   ├─ Conecta WS /ws/agente?id_host=X (auth no 1º frame com x_agent_key)
+   ├─ Envia MetricaBatch a cada 2s (CPU, RAM, Disco, Processos, Rede Down/Up)
+   └─ Sincroniza domínios bloqueados a cada 30s (GET /api/v1/dominios-bloqueados/agente/ativos)
+        │
+        ▼
+2. Backend (FastAPI + WebSocketManager + AlertEngine)
+   ├─ Grava lote em PostgreSQL / TimescaleDB (hypertable metricas)
+   ├─ Avalia limiares e cria/escala/resolve alertas automaticamente
+   └─ Mantém snapshot instantâneo em memória para Topologia e Monitoramento
+        │
+        ▼
+3. Frontend SPA (Vue 3 MVC)
+   ├─ auth.js gerencia JWT em memória + cookie HttpOnly de refresh
+   ├─ SystemController.js consome /api/v1/* via fetch autenticado
+   ├─ SystemModel.js normaliza status (online/warning/offline/sem_dados)
+   └─ Views exibem Monitoramento, Mapa de Fluxo, Relatórios, Alertas e Configurações
 ```
-
----
-
-## 🚀 Fluxo de Inicialização
-
-```
-1. Usuário executa: start-all.ps1
-                │
-                ├──► Abre janela 1: start-backend.ps1
-                │         │
-                │         ├──► Ativa venv
-                │         ├──► Instala dependências (se necessário)
-                │         └──► Executa: uvicorn app.main:app --reload
-                │                       │
-                │                       └──► Backend rodando em :8000
-                │
-                └──► Abre janela 2: start-frontend.ps1
-                          │
-                          ├──► Verifica node_modules
-                          ├──► Instala dependências (se necessário)
-                          └──► Executa: npm run dev (vite)
-                                        │
-                                        └──► Frontend rodando em :3000
-
-2. Usuário acessa: http://localhost:3000
-                │
-                └──► Vite serve index.html
-                          │
-                          └──► Carrega resources/js/app.js
-                                        │
-                                        └──► Monta Vue App
-                                                  │
-                                                  └──► Router carrega Dashboard.vue
-                                                            │
-                                                            └──► MonitoringSection.vue
-                                                                      │
-                                                                      └──► SystemController.getAllSystemData()
-                                                                                │
-                                                                                └──► Fetch API calls para :8000
-```
-
----
-
-
-## 📊 Rotas e Fluxo Backend
-
-### Hosts
-- `POST /api/v1/hosts/registrar` — Registra host se não existir (retorna id_host existente ou novo)
-- `POST /api/v1/hosts/` — Cria host e retorna todos os dados (HostResponse)
-
-### Métricas
-- `POST /api/v1/metricas/` — Enfileira métrica para gravação assíncrona (sem SELECT manual de host)
-    - Validação de host é feita pelo banco (FK constraint)
-    - Erros de integridade são logados pelo worker
-
-### Worker
-- `tasks.py` — Função assíncrona que grava métricas, com logging e rollback automático
-
-### Schemas
-- Uso de enums (TipoMetricaEnum, UnidadeEnum, etc) nos schemas e models
-
----
-
-## 📊 Componentes e Suas Responsabilidades
-
-| Componente              | Tipo       | Responsabilidade                           |
-|-------------------------|------------|--------------------------------------------|
-| `App.vue`               | Root       | Componente raiz, renderiza router-view     |
-| `Dashboard.vue`         | Page       | Layout principal, gerencia seções          |
-| `NotFound.vue`          | Page       | Página 404                                 |
-| `TopBar.vue`            | Component  | Barra superior com logo e status           |
-| `Sidebar.vue`           | Component  | Menu lateral de navegação                  |
-| `MonitoringSection.vue` | Component  | Seção de monitoramento em tempo real       |
-| `MetricCard.vue`        | Component  | Card reutilizável para exibir métrica      |
-| `ReportsSection.vue`    | Component  | Seção de relatórios                        |
-| `AlertsSection.vue`     | Component  | Seção de alertas do sistema                |
-| `SettingsSection.vue`   | Component  | Seção de configurações                     |
-| `SystemController.js`   | Controller | Comunicação com API, gerencia requisições  |
-| `SystemModel.js`        | Model      | Representa dados, validação, lógica        |
-
----
-
-## 🎨 Estrutura de Estilos
-
-```
-resources/css/app.css (Global)
-    │
-    ├── Reset CSS (* { margin: 0; padding: 0; })
-    ├── Variáveis CSS (:root { --color-primary, etc. })
-    ├── Estilos base (body, #app)
-    ├── Classes utilitárias (.container, .card, .btn)
-    ├── Animações (@keyframes fadeIn, spin)
-    └── Scrollbar customizada (::-webkit-scrollbar)
-
-Componentes .vue (Scoped)
-    │
-    ├── TopBar.vue         → <style scoped>
-    ├── Sidebar.vue        → <style scoped>
-    ├── MonitoringSection  → <style scoped>
-    └── ...                → <style scoped>
-```
-
----
-
-## 🔌 Arquitetura de Comunicação
-
-```
-Frontend (Vue.js - Port 3000)
-    │
-    │ HTTP Requests
-    ├── GET /cpu
-    ├── GET /memory
-    ├── GET /disk
-    ├── GET /network
-    └── GET /process_count
-    │
-    ▼
-Vite Proxy (vite.config.js)
-    │
-    │ Proxy Rules
-    └── proxy: { '/cpu': 'http://localhost:8000', ... }
-    │
-    ▼
-Backend (FastAPI - Port 8000)
-    │
-    │ CORS Middleware
-    ├── allow_origins: ["http://localhost:3000"]
-    ├── allow_methods: ["*"]
-    └── allow_headers: ["*"]
-    │
-    ▼
-Routers (app/routers/system.py)
-    │
-    │ Routes
-    ├── @router.get("/cpu")
-    ├── @router.get("/memory")
-    ├── @router.get("/disk")
-    ├── @router.get("/network")
-    └── @router.get("/process_count")
-    │
-    ▼
-Services (app/services/monitor.py)
-    │
-    │ SystemMonitor Class
-    └── psutil library
-```
-
----
-
-## 📦 Dependências e Suas Funções
-
-### Frontend (package.json)
-
-| Pacote                 | Versão  | Função                                    |
-|------------------------|---------|-------------------------------------------|
-| `vue`                  | 3.5.22  | Framework JavaScript reativo              |
-| `vue-router`           | 4.4.5   | Sistema de rotas para SPA                 |
-| `@vitejs/plugin-vue`   | 5.2.1   | Plugin Vite para suporte a Vue            |
-| `vite`                 | 6.0.7   | Build tool e dev server                   |
-
-### Backend (requirements.txt)
-
-| Pacote     | Função                                           |
-|------------|--------------------------------------------------|
-| `FastAPI`  | Framework web para criar APIs REST               |
-| `psutil`   | Biblioteca para monitoramento do sistema         |
-| `uvicorn`  | Servidor ASGI para executar FastAPI              |
-
----
-
-## 🎯 Padrões de Código
-
-### Nomenclatura
-- **Componentes**: PascalCase (`TopBar.vue`, `MetricCard.vue`)
-- **Funções JS**: camelCase (`getCpuInfo()`, `getAllSystemData()`)
-- **Variáveis CSS**: kebab-case (`--color-primary`, `--color-bg-dark`)
-- **Classes CSS**: kebab-case (`.metric-card`, `.section-header`)
-
-### Estrutura de Componente Vue
-```vue
-<template>
-  <!-- HTML do componente -->
-</template>
-
-<script>
-export default {
-  name: 'ComponentName',
-  props: { ... },
-  data() { return { ... } },
-  computed: { ... },
-  methods: { ... },
-  mounted() { ... }
-}
-</script>
-
-<style scoped>
-/* Estilos específicos do componente */
-</style>
-```
-
----
-
-## ✅ Conformidade com Requisitos
-
-| Requisito                              | Status | Observação                           |
-|----------------------------------------|--------|--------------------------------------|
-| Arquitetura MVC                        | ✅     | Implementada com clareza             |
-| Apenas arquivos .vue                   | ✅     | Nenhum .html/.css para páginas       |
-| Sem TypeScript                         | ✅     | JavaScript puro                      |
-| CSS apenas para estilos padrão         | ✅     | app.css global, resto scoped         |
-| Integração com backend FastAPI         | ✅     | SystemController + API endpoints     |
-| Funcionalidades do original            | ✅     | Todas implementadas                  |
-| Seguir exemplo de imagens              | ✅     | Estrutura similar ao exemplo         |
-
----
-
-**Estrutura 100% completa e organizada! 🎉**
