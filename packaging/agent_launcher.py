@@ -439,7 +439,9 @@ class InsightUtilAgentGUI:
                     bootstrap_key=cfg["bootstrap_key"],
                 )
                 host_id = self.agent_mod.auto_registrar(raise_on_error=True)
-                self._log(f"Dispositivo registrado com sucesso (Host #{host_id}). Iniciando telemetria em tempo real...")
+                org_info = getattr(self.agent_mod, "LAST_ORG_INFO", {}) or {}
+                org_label = org_info.get("organizacao_nome") or (f"#{org_info['id_org']}" if org_info.get("id_org") else "padrão")
+                self._log(f"Dispositivo vinculado com sucesso (Host #{host_id} | Organização: {org_label}). Iniciando telemetria em tempo real...")
                 self.agent_mod.coletar_e_enviar(
                     host_id,
                     stop_event=self.stop_event,

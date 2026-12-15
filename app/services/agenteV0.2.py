@@ -38,6 +38,7 @@ except ImportError:
 
 _ACTIVE_WS_LOCK = threading.Lock()
 _ACTIVE_WS = None
+LAST_ORG_INFO = {"id_org": None, "organizacao_nome": None}
 
 
 def _obter_modelo_cpu() -> str:
@@ -455,7 +456,9 @@ def auto_registrar(raise_on_error: bool = False):
             if resp.status_code == 200:
                 host_data = resp.json()
                 id_host = host_data["id_host"]
-                logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
+                LAST_ORG_INFO["id_org"] = host_data.get("id_org")
+                LAST_ORG_INFO["organizacao_nome"] = host_data.get("organizacao_nome")
+                logger.info(f"✓ Host encontrado no banco! ID: {id_host} (Org: {LAST_ORG_INFO['organizacao_nome'] or LAST_ORG_INFO['id_org']})")
                 salvar_config_cache(id_host, mac_real, interface_name, api_key)
                 return id_host
             else:
@@ -481,7 +484,9 @@ def auto_registrar(raise_on_error: bool = False):
         if resp.status_code == 200:
             host_data = resp.json()
             id_host = host_data["id_host"]
-            logger.info(f"✓ Host encontrado no banco! ID: {id_host}")
+            LAST_ORG_INFO["id_org"] = host_data.get("id_org")
+            LAST_ORG_INFO["organizacao_nome"] = host_data.get("organizacao_nome")
+            logger.info(f"✓ Host encontrado no banco! ID: {id_host} (Org: {LAST_ORG_INFO['organizacao_nome'] or LAST_ORG_INFO['id_org']})")
 
             api_key = solicitar_nova_agent_key(id_host)
             salvar_config_cache(id_host, mac_real, interface_name, api_key)
@@ -517,7 +522,10 @@ def auto_registrar(raise_on_error: bool = False):
         )
         resposta.raise_for_status()
 
-        novo_id = resposta.json()["id_host"]
+        resp_json = resposta.json()
+        novo_id = resp_json["id_host"]
+        LAST_ORG_INFO["id_org"] = resp_json.get("id_org")
+        LAST_ORG_INFO["organizacao_nome"] = resp_json.get("organizacao_nome")
         api_key = solicitar_nova_agent_key(novo_id)
         salvar_config_cache(novo_id, mac_real, interface_name, api_key)
 

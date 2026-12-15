@@ -384,9 +384,15 @@ async def validar_mac(
                 detalhes=f"Host '{host.nome}' ({host.mac_address}) vinculado à organização #{auth_cred.id_org} (anterior: {org_anterior}).",
             )
             await db.flush()
+    org_atual = (
+        await crud_orgs.get_organizacao_by_id(db, host.id_org)
+        if host.id_org is not None
+        else None
+    )
     return {
         "id_host": host.id_host,
         "id_org": host.id_org,
+        "organizacao_nome": org_atual.nome if org_atual else None,
         "nome": host.nome,
         "mac_address": host.mac_address,
         "ativo": host.ativo,
@@ -452,6 +458,7 @@ async def registrar_host(
                 "id_host": host_existente.id_host,
                 "id_setor": host_existente.id_setor,
                 "id_org": host_existente.id_org,
+                "organizacao_nome": bootstrap_ctx.org_nome,
             }
 
         novo_host = await crud_hosts.create_host(
@@ -465,6 +472,7 @@ async def registrar_host(
             "id_host": novo_host.id_host,
             "id_setor": novo_host.id_setor,
             "id_org": novo_host.id_org,
+            "organizacao_nome": bootstrap_ctx.org_nome,
         }
 
     except HTTPException:

@@ -6,7 +6,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -132,7 +132,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Agent-Key", "X-Admin-Bootstrap-Key"],
 )
 
@@ -147,9 +147,11 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-@app.get("/api/v1/health", tags=["Sistema"])
-async def health_check():
-    return {"status": "ok", "version": "1.0.0"}
+@app.api_route("/api/v1/health", methods=["GET", "HEAD"], tags=["Sistema"])
+async def health_check(request: Request):
+    if request.method == "HEAD":
+        return Response(status_code=200)
+    return {"status": "ok", "version": "1.1.0"}
 
 
 # ── Routers ────────────────────────────────────────────────────────────────
@@ -176,11 +178,13 @@ if _INDEX_HTML.is_file():
     if _ASSETS_DIR.is_dir():
         app.mount("/assets", StaticFiles(directory=str(_ASSETS_DIR)), name="frontend-assets")
 
-    @app.get("/{full_path:path}", include_in_schema=False)
-    async def serve_spa(full_path: str):
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def serve_spa(full_path: str, request: Request):
         clean_path = full_path.lstrip("/")
         if any(clean_path == p or clean_path.startswith(p) for p in _RESERVED_PREFIXES):
             raise HTTPException(status_code=404, detail="Endpoint não encontrado")
+        if request.method == "HEAD":
+            return Response(status_code=200)
         if clean_path:
             candidate = (_DIST_DIR / clean_path).resolve()
             try:
