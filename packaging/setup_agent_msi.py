@@ -3,8 +3,33 @@ Script cx_Freeze para gerar o instalador Windows MSI do Agente:
     installers/output/InsightUtil-Agente.msi
 """
 
+import os
+import time
 from pathlib import Path
 from cx_Freeze import Executable, setup
+
+# Resiliencia contra ValueError: FCI error 1 (bloqueio transitorio de antivirus/I/O no FCICreate)
+try:
+    import msilib as _msilib
+
+    _orig_cab_commit = _msilib.CAB.commit
+
+    def _resilient_cab_commit(self, db):
+        last_err = None
+        for attempt in range(1, 5):
+            try:
+                return _orig_cab_commit(self, db)
+            except ValueError as exc:
+                if "FCI error" not in str(exc) or attempt == 4:
+                    raise
+                last_err = exc
+                time.sleep(1.5 * attempt)
+        if last_err:
+            raise last_err
+
+    _msilib.CAB.commit = _resilient_cab_commit
+except Exception:
+    pass
 
 ROOT = Path(__file__).resolve().parents[1]
 ICON_PATH = ROOT / "packaging" / "assets" / "insightutil.ico"
@@ -56,6 +81,11 @@ build_exe_options = {
         "setuptools",
         "pytest",
         "unittest",
+        "test",
+        "tkinter.test",
+        "websocket.tests",
+        "lib2to3",
+        "distutils",
         "cpuinfo",
     ],
     "include_files": include_files,

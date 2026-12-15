@@ -102,9 +102,9 @@ if (-not [string]::IsNullOrWhiteSpace($ServerUrl)) {
 }
 if (-not [string]::IsNullOrWhiteSpace($BootstrapKey)) {
     $keyPrefix = if ($BootstrapKey.Length -gt 10) { $BootstrapKey.Substring(0, 10) + "..." } else { "***" }
-    Write-Host ((U "  Chave do Or\u00e1culo embutida no MSI: ") + $keyPrefix + (U " (v\u00ednculo autom\u00e1tico ativo)")) -ForegroundColor Green
+    Write-Host ((U "  Chave pr\u00e9-embutida no MSI: ") + $keyPrefix + (U " (v\u00ednculo autom\u00e1tico ativo)")) -ForegroundColor Green
 } else {
-    Write-Host (U "  Chave do Or\u00e1culo embutida: N\u00e3o (informe -BootstrapKey ou ORACLE_INSTALLER_KEY no .env)") -ForegroundColor Yellow
+    Write-Host (U "  Chave pr\u00e9-embutida no MSI: N\u00e3o (opcional; usu\u00e1rio informa sua chave no Agente. Use -BootstrapKey se quiser pr\u00e9-preencher)") -ForegroundColor Gray
 }
 Write-Host ""
 
@@ -164,24 +164,45 @@ if (-not $SkipBuild) {
             exit $LASTEXITCODE
         }
 
+        function Clear-MsiTempDirs {
+            $tmpBuild = Join-Path $projectRoot "build"
+            if (Test-Path $tmpBuild) {
+                Remove-Item -Path $tmpBuild -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            Get-ChildItem -Path $projectRoot -Filter "*.cab" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        }
+
+        function Invoke-CxFreezeMsi([string]$setupScript, [string]$label) {
+            for ($attempt = 1; $attempt -le 2; $attempt++) {
+                Clear-MsiTempDirs
+                & $pythonExe $setupScript bdist_msi
+                if ($LASTEXITCODE -eq 0) {
+                    return
+                }
+                if ($attempt -lt 2) {
+                    Write-Host ((U "  [Aviso] Falha transit\u00f3ria ao empacotar ") + $label + (U " (tentativa ") + $attempt + "/2). Limpando tempor\u00e1rios e tentando novamente...") -ForegroundColor Yellow
+                    Start-Sleep -Seconds 2
+                } else {
+                    Write-Host ((U "Erro ao gerar ") + $label + ".") -ForegroundColor Red
+                    exit $LASTEXITCODE
+                }
+            }
+        }
+
         # 3. Gerar InsightUtil-Agente.msi
         Write-Host (U "[3/5] Gerando InsightUtil-Agente.msi...") -ForegroundColor Yellow
-        & $pythonExe "packaging\setup_agent_msi.py" bdist_msi
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host (U "Erro ao gerar InsightUtil-Agente.msi.") -ForegroundColor Red
-            exit $LASTEXITCODE
-        }
+        Invoke-CxFreezeMsi "packaging\setup_agent_msi.py" "InsightUtil-Agente.msi"
 
         # 4. Gerar InsightUtil-Setup.msi (embute dist/, alembic/, InsightUtil-Agente.msi e default_config.json)
         Write-Host (U "[4/5] Gerando InsightUtil-Setup.msi...") -ForegroundColor Yellow
-        & $pythonExe "packaging\setup_server_msi.py" bdist_msi
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host (U "Erro ao gerar InsightUtil-Setup.msi.") -ForegroundColor Red
-            exit $LASTEXITCODE
-        }
+        Invoke-CxFreezeMsi "packaging\setup_server_msi.py" "InsightUtil-Setup.msi"
     } finally {
         if ($createdDefaultConfig -and (Test-Path $defaultConfigPath)) {
             Remove-Item -Path $defaultConfigPath -Force -ErrorAction SilentlyContinue
+        }
+        $tmpBuild = Join-Path $projectRoot "build"
+        if (Test-Path $tmpBuild) {
+            Remove-Item -Path $tmpBuild -Recurse -Force -ErrorAction SilentlyContinue
         }
         # Limpa pastas temporarias *.egg-info geradas pelo setuptools/cx_Freeze na raiz
         Get-ChildItem -Path $projectRoot -Directory -Filter "*.egg-info" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue

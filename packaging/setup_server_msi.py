@@ -11,9 +11,33 @@ Inclui:
 """
 
 import sys
+import time
 from pathlib import Path
 from cx_Freeze import Executable, setup
 from cx_Freeze.hooks import _anyio_ as _cx_anyio_hook
+
+# Resiliencia contra ValueError: FCI error 1 (bloqueio transitorio de antivirus/I/O no FCICreate)
+try:
+    import msilib as _msilib
+
+    _orig_cab_commit = _msilib.CAB.commit
+
+    def _resilient_cab_commit(self, db):
+        last_err = None
+        for attempt in range(1, 5):
+            try:
+                return _orig_cab_commit(self, db)
+            except ValueError as exc:
+                if "FCI error" not in str(exc) or attempt == 4:
+                    raise
+                last_err = exc
+                time.sleep(1.5 * attempt)
+        if last_err:
+            raise last_err
+
+    _msilib.CAB.commit = _resilient_cab_commit
+except Exception:
+    pass
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -47,10 +71,15 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 include_files = [
     (str(ROOT / "dist"), "dist"),
     (str(ROOT / "alembic.ini"), "alembic.ini"),
-    (str(ROOT / "alembic"), "alembic"),
+    (str(ROOT / "alembic" / "env.py"), "alembic/env.py"),
+    (str(ROOT / "alembic" / "script.py.mako"), "alembic/script.py.mako"),
     (str(ROOT / "app" / "services" / "agenteV0.2.py"), "app/services/agenteV0.2.py"),
     (str(ICON_PATH), "assets/insightutil.ico"),
 ]
+
+# Inclui apenas scripts .py de migrations (sem __pycache__ para reduzir arquivos/caminhos longos)
+for mig in sorted((ROOT / "alembic" / "versions").glob("*.py")):
+    include_files.append((str(mig), f"alembic/versions/{mig.name}"))
 
 agent_msi = OUTPUT_DIR / "InsightUtil-Agente.msi"
 if agent_msi.is_file():
@@ -124,6 +153,16 @@ build_exe_options = {
         "cx_Freeze",
         "setuptools",
         "pytest",
+        "unittest",
+        "test",
+        "tkinter.test",
+        "sqlalchemy.testing",
+        "websocket.tests",
+        "lib2to3",
+        "distutils",
+        "pip",
+        "wheel",
+        "cpuinfo",
     ],
     "include_files": include_files,
     "optimize": 1,
